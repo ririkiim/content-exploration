@@ -1,0 +1,84 @@
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException, Request
+from psycopg import Error
+from psycopg_pool import PoolTimeout
+from pydantic import BaseModel
+
+from service.backend.db import create_pool, verify_database
+from service.backend.content import router as content_router
+from service.backend.exploration import router as exploration_router
+from service.backend.explanation import router as explanation_router
+
+class HealthResponse(BaseModel):
+    status: str
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+
+    pool = create_pool()
+
+    try:
+
+        pool.open(
+            wait=True,
+            timeout=15,
+        )
+
+        with pool.connection() as conn:
+            verify_database(conn)
+
+        app.state.pool = pool
+
+        yield
+
+    finally:
+        pool.close()
+
+
+app = FastAPI(
+    title="Content Exploration API",
+    version="0.1.0",
+    lifespan=lifespan,
+)
+
+
+@app.get(
+    "/api/health",
+    response_model=HealthResponse,
+)
+def health():
+
+    return HealthResponse(
+        status="ok"
+    )
+
+
+@app.get(
+    "/api/health/db",
+    response_model=HealthResponse,
+)
+def database_health(request: Request):
+
+    try:
+
+        with request.app.state.pool.connection() as conn:
+            verify_database(conn)
+
+    except (Error, PoolTimeout, RuntimeError):
+
+        raise HTTPException(
+            status_code=503,
+            detail="Database unavailable",
+        ) from None
+
+    return HealthResponse(
+        status="ok"
+    )
+
+
+app.include_router(content_router)
+app.include_router(exploration_router)
+app.include_router(explanation_router)

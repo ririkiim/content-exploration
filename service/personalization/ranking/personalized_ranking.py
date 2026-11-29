@@ -1,0 +1,98 @@
+"""Read-only reranking of validated, deduplicated integrated candidates."""
+from copy import deepcopy
+from math import isfinite
+from service.personalization.config import PERSONALIZATION_ALPHA, MAX_INTEGRATED_CANDIDATES
+
+
+def bounded(value, low=-1., high=1.):
+    if isinstance(value, bool) or not isfinite(float(value)):
+        raise ValueError('Invalid score')
+    value = float(value)
+    if not low <= value <= high:
+        raise ValueError('Score outside allowed range')
+    return value
+
+
+def preference_index(profile):
+    # Explicit stored > current behavior-derived > stored implicit.
+    result = {}
+    for typ, sources in profile.get('initial_preferences', {}).items():
+        for item in sources.get('implicit', []):
+            result[(typ,item['preference_value'],item.get('target_content_type'))] = bounded(item['effective_weight'])
+    for item in profile.get('feature_signals', []):
+        result[(item['preference_type'],item['preference_value'],item.get('target_content_type'))] = bounded(item['score'])
+    for typ, sources in profile.get('initial_preferences', {}).items():
+        for item in sources.get('explicit', []):
+            result[(typ,item['preference_value'],item.get('target_content_type'))] = bounded(item['effective_weight'])
+    return result
+
+
+def rerank_candidates(candidates, profile, features_by_key, *, alpha=PERSONALIZATION_ALPHA):
+    """features_by_key maps node key to iterable of (type,value,content scope).
+    Input score.base is mandatory; provider raw scores are not comparable.
+    Direct target feedback takes precedence over generalized features.
+    """
+    alpha = bounded(alpha,0,1)
+    if len(candidates)>MAX_INTEGRATED_CANDIDATES:
+        raise ValueError('Integrated pool exceeds configured limit')
+    index = preference_index(profile)
+    direct = {}
+    for kind in ('entity','content'):
+        for item in profile.get('behavioral_preferences',{}).get(kind+'_interests',[]):
+            direct[f'{kind}:{item[kind+"_id"]}'] = bounded(item['signal_score'])
+    output=[]; seen=set()
+    for original in candidates:
+        c=deepcopy(original); key=c['node']['key']
+        if key in seen: raise ValueError('Duplicate candidate key')
+        seen.add(key)
+        base=bounded(c['score']['base'],0,1)
+        groups={}
+        for typ,value,scope in set(features_by_key.get(key,())):
+            match=(typ,value,scope)
+            if match not in index: match=(typ,value,None)
+            if match in index: groups.setdefault(typ,[]).append(index[match])
+        means={k:sum(v)/len(v) for k,v in groups.items()}
+        p=direct.get(key, sum(means.values())/len(means) if means else 0.)
+        # Keep the unbounded additive score for ordering; final is a bounded display value.
+        ranking = base + alpha * p
+        c['score'].update(personalization=p, ranking=ranking, final=max(0.,min(1.,ranking)), personalization_alpha=alpha, personalization_version='personalization-v2', personalization_features=means,direct_interest=direct.get(key))
+        output.append(c)
+    return sorted(output,key=lambda c:(-c['score']['ranking'],-c['score']['base'],c['node']['key']))
+
+
+def load_candidate_features(candidates, *, database_url=None):
+    """One batched feature lookup. Concept/topic nodes use supplied labels;
+    integrated engine must supply validated canonical keys and relation groups."""
+    from service.personalization.features.preference_feature_mapping import load_feature_data, ROLE_TO_STYLE
+    from service.personalization.db import canonical_map, database_url as resolve_url
+    import psycopg
+    from psycopg.rows import dict_row
+    ids=[c['node']['id'] for c in candidates if c['node']['kind']=='entity']
+    if ids:
+        with psycopg.connect(resolve_url(database_url),row_factory=dict_row) as conn:
+            conn.execute('SET TRANSACTION READ ONLY')
+            mapping=canonical_map(conn,ids)
+        if any(k!=v for k,v in mapping.items()): raise ValueError('Candidate entity IDs must be canonical')
+    data=load_feature_data([c['node']['id'] for c in candidates if c['node']['kind']=='content'],ids,[],database_url=database_url)
+    result={}
+    for c in candidates:
+        n=c['node']; kind=n['kind']; i=n['id']; f=set()
+        if kind=='content':
+            ct=data['contents'].get(i)
+            if ct is None: raise ValueError('Inactive or unknown content')
+            f.add(('content_type',ct,None))
+            for typ,field in [('genre','genres'),('topic','topics'),('keyword','keywords')]:
+                f.update((typ,v,ct) for v in data[field].get(i,()))
+        elif kind=='entity':
+            typ=data['entities'][i]; f.add(('entity_type',typ,None))
+            if typ=='GENRE':
+                ct=c.get('source_content_type')
+                if ct in ('movie','tv'): f.add(('genre',n['label'],ct))
+        elif kind in ('concept','topic'):
+            f.add(('keyword' if kind=='concept' else 'topic',n['label'],c.get('source_content_type')))
+        else: raise ValueError('Unsupported node kind')
+        for r in c['relations']:
+            style=ROLE_TO_STYLE.get(r.get('role','').lower())
+            if style: f.add(('exploration_style',style,None))
+        result[n['key']]=f
+    return result
