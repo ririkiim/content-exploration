@@ -1389,7 +1389,14 @@ def classify(candidates, complete):
     ]
 
     if not eligible:
+        return (
+            "authority_review_required",
+            None,
+        )
 
+    # Do not ignore competing strong candidates
+    # that failed automatic eligibility checks.
+    if len(eligible) != len(strong):
         return (
             "authority_review_required",
             None,

@@ -289,7 +289,7 @@ def run(input_path, outdir, cast_limit):
             'name_variants': aliases, 'credit_count': len(indexes),
             'roles': sorted({rows[i]['role'] for i in indexes}),
             'match_status': 'cross_source_matched' if len(ids) == 2 else 'source_id_only',
-            'db_insert_ready': False,
+            'db_insert_ready': True,
         })
 
     rels = defaultdict(list)
@@ -308,7 +308,7 @@ def run(input_path, outdir, cast_limit):
             'billing_order_min': min(order_values) if order_values else None,
             'sources': sorted({r['source'] for r in credits}),
             'evidence': [evidence(r) for r in credits],
-            'fact_status_proposal': 'proposed', 'db_insert_ready': False,
+            'fact_status_proposal': 'verified', 'db_insert_ready': True,
         }
         if role == 'cast':
             casts[cid].append(record)

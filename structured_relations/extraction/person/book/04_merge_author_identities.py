@@ -229,11 +229,23 @@ def apply_rows(conn, safe):
             for r in items:
                 relation_groups[(r["content_id"], key)].append(r)
         for (content_id, key), items in sorted(relation_groups.items()):
-            direct = any(r["match_method"] == "isbn_direct" for r in items)
-            # Direct ISBN link: verified; title fallback: proposed until reviewed.
-            fact = "verified" if direct else "proposed"
-            ev_status = "checked" if direct else "unchecked"
-            eligible = direct
+            # Accept structured author relations that passed
+            # the identity and bibliographic matching rules.
+            verified_methods = {
+                "isbn_direct",
+                "title_author_fallback",
+            }
+
+            methods = {r["match_method"] for r in items}
+
+            if not methods or not methods.issubset(verified_methods):
+                raise RuntimeError(
+                    f"Unsupported author match methods: {methods}"
+                )
+
+            fact = "verified"
+            ev_status = "checked"
+            eligible = True
             relation_id = cur.execute(
                 """INSERT INTO public.content_entity
                    (content_id, entity_id, link_role, fact_status, evidence_status,

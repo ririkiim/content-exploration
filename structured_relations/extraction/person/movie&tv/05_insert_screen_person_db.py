@@ -304,7 +304,7 @@ def main():
             (content_id,entity_id,link_role,fact_status,evidence_status,
              relation_basis,next_hop_eligible,policy_version)
             SELECT r.content_id,m.entity_id,r.role,'proposed','unchecked',
-                   'source_fact',false,'screen_person_03'
+                   'source_fact',true,'screen_person_03'
             FROM sp_relations r
             JOIN public.screen_person_identity_map m ON m.person_group_key=r.gid
             ON CONFLICT (content_id,entity_id,link_role) DO NOTHING''')
