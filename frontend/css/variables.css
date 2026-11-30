@@ -1,0 +1,87 @@
+/* Global design tokens and color themes. */
+
+:root {
+    --font-family: Arial, Helvetica, sans-serif;
+
+    --spacing-sm: 8px;
+    --spacing-md: 16px;
+    --spacing-lg: 24px;
+    --spacing-xl: 48px;
+
+    --radius-sm: 8px;
+    --radius-md: 16px;
+    --radius-full: 999px;
+
+    --header-height: 72px;
+    --transition-duration: 250ms;
+
+    /* Content types */
+    --color-movie: #83a9ef;
+    --color-series: #b49ae9;
+    --color-book: #75cbb0;
+    --color-ai: #e8bd71;
+
+    /* Theme preview colors */
+    --palette-black: #0b0c0f;
+    --palette-pistachio: #dce7c7;
+    --palette-blue: #d1ddeb;
+}
+
+/* Black theme */
+:root,
+[data-theme="black"] {
+    --bg-primary: var(--palette-black);
+    --bg-primary: #0b0c0f;
+    --bg-secondary: #15161a;
+    --text-primary: #eeeee9;
+    --text-secondary: #a1a3ad;
+    --border-color: #35373e;
+    --accent-color: #83a9ef;
+}
+
+/* Soft Pistachio theme */
+[data-theme="pistachio"] {
+    --bg-primary: var(--palette-pistachio);
+    --bg-primary: #dce7c7;
+    --bg-secondary: #e8eedc;
+    --text-primary: #30402b;
+    --text-secondary: #52634a;
+    --border-color: #a1b58c;
+    --accent-color: #547c47;
+}
+
+/* Dusty Blue theme */
+[data-theme="blue"] {
+    --bg-primary: var(--palette-blue);
+    --bg-primary: #d1ddeb;
+    --bg-secondary: #e2e9f2;
+    --text-primary: #303e53;
+    --text-secondary: #53657c;
+    --border-color: #a2b3cc;
+    --accent-color: #547dbd;
+}
+
+/* Catalogue statistics */
+
+.catalogue-stats {
+    margin-left: auto;
+
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    font-size: 11px;
+    line-height: 1.4;
+    text-align: right;
+    color: var(--text-secondary);
+}
+
+#stats-total {
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+#stats-updated {
+    font-size: 10px;
+    opacity: 0.8;
+}

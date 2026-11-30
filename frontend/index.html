@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="black">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>KONTEXT</title>
+
+    <link rel="stylesheet" href="./css/variables.css">
+    <link rel="stylesheet" href="./css/base.css">
+    <link rel="stylesheet" href="./css/components.css">
+    <link rel="stylesheet" href="./css/home.css">
+</head>
+
+<body>
+
+    <!-- Header -->
+    <header class="site-header">
+        <div class="catalogue-stats">
+            <p id="stats-total">— titles indexed</p>
+            <p id="stats-monthly">+— this month</p>
+            <p id="stats-updated">Updated —</p>
+        </div>
+        <div class="header-menu">
+
+            <button
+                id="menu-toggle"
+                class="menu-toggle"
+                type="button"
+                aria-label="Toggle menu"
+                aria-expanded="false"
+                aria-controls="menu-panel"
+            >
+                <svg width="24" height="24"
+                     viewBox="0 0 24 24"
+                     fill="none"
+                     stroke="currentColor"
+                     stroke-width="1.8"
+                     stroke-linecap="round"
+                     aria-hidden="true">
+
+                    <path d="M4 6H20 M4 12H20 M4 18H20"/>
+
+                </svg>
+            </button>
+
+            <nav id="menu-panel" class="menu-panel" hidden>
+
+                <section class="menu-section">
+                    <p class="menu-label">Appearance</p>
+
+                    <button class="theme-option"
+                            data-theme-option="black">
+                        <span class="theme-swatch swatch-black"></span>
+                        Black
+                    </button>
+
+                    <button class="theme-option"
+                            data-theme-option="pistachio">
+                        <span class="theme-swatch swatch-pistachio"></span>
+                        Pistachio
+                    </button>
+
+                    <button class="theme-option"
+                            data-theme-option="blue">
+                        <span class="theme-swatch swatch-blue"></span>
+                        Dusty Blue
+                    </button>
+
+                </section>
+
+            </nav>
+
+        </div>
+
+    </header>
+
+    <!-- Main content -->
+    <main class="home">
+
+        <section class="hero">
+
+            <h1 class="brand-title">KONTEXT</h1>
+
+            
+<form id="search-form" class="search-container">
+    <div class="search-field">
+        <input
+            id="search-input"
+            type="search"
+            placeholder="Oddly connected."
+            aria-label="Search movies, series and books"
+            autocomplete="off"
+        >
+
+        <button type="submit"
+                class="search-submit"
+                aria-label="Search">
+            <svg width="20" height="20"
+                 viewBox="0 0 24 24"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-width="1.8">
+                <circle cx="10" cy="10" r="6"/>
+                <path d="M15 15L21 21"/>
+            </svg>
+        </button>
+    </div>
+
+    <div id="search-results"
+         class="search-results"
+         aria-live="polite"
+         hidden>
+    </div>
+</form>
+
+
+            <section
+                id="graph-preview"
+                class="graph-preview"
+                aria-label="Graph exploration preview">
+            </section>
+
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="site-footer">
+        <p>Movies · Series · Books</p>
+        <div class="site-credit">UM &amp; KIM</div>
+    </footer>
+
+    <!-- Page entry point -->
+    <script type="module" src="./js/pages/home.js?v=3"></script>
+
+</body>
+</html>
