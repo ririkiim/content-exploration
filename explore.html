@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="black">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>KONTEXT — Explore</title>
+
+    <link rel="stylesheet" href="./css/variables.css">
+    <link rel="stylesheet" href="./css/base.css">
+    <link rel="stylesheet" href="./css/explore.css">
+</head>
+
+<body>
+    <header class="explore-header">
+        <a href="./index.html">KONTEXT</a>
+        <span id="graph-status" role="status">Loading...</span>
+    </header>
+
+    <main class="explore-layout">
+        <div id="graph"></div>
+
+        <aside class="detail-panel">
+            <p class="detail-label">SELECTED CONTENT</p>
+
+            <h2 id="detail-title">Select a node</h2>
+            <p id="detail-type"></p>
+
+            <hr>
+
+            <h3>Connections</h3>
+            <div id="detail-concepts"></div>
+        </aside>
+    </main>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.30.4/cytoscape.min.js"></script>
+    
+<script type="module">
+    try {
+        const module = await import("./js/pages/explore.js");
+        await module.initExplore();
+    } catch (error) {
+        document.querySelector("#graph-status").textContent =
+            error.name + ": " + error.message;
+
+        console.error(error);
+    }
+</script>
+
+</body>
+</html>
