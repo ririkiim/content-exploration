@@ -2,7 +2,7 @@
 from importlib import import_module
 from threading import Lock
 from time import monotonic
-from typing import Any
+from typing import Any, Annotated
 import logging
 
 from fastapi import APIRouter, HTTPException, Request
@@ -11,6 +11,9 @@ from psycopg import Error
 from psycopg_pool import PoolTimeout
 
 from service.backend.content import FIELDS, clean_image
+from service.rag.short_description import attach_short_descriptions
+from service.common.work_identity import normalize_work_keys, virtual_pairs
+from service.common.exploration_policy import (MAX_HOPS, MAX_PATH_NODES, MAX_SESSION_NODES, MAX_NODE_KEY_LENGTH)
 
 from service.personalization.profiles.unified_preference_profile import (
     build_unified_preference_profile,
@@ -23,9 +26,8 @@ from service.personalization.ranking.candidate_selection import (
     select_candidates,
 )
 from service.personalization.config import (
-    MAX_HOPS,
-    MAX_INTEGRATED_CANDIDATES,
-    MAX_FINAL_CANDIDATES,
+    STRUCTURED_POOL_LIMIT,
+    PROVIDER_FINAL_LIMIT,
 )
 
 
@@ -55,11 +57,12 @@ _genre_cache_lock = Lock()
 # 2. Request / response models
 # =========================================================
 
+NodeKey = Annotated[str, Field(min_length=1, max_length=MAX_NODE_KEY_LENGTH)]
+
+
 class ExploreRequest(BaseModel):
-    path: list[str] = Field(
-        min_length=1,
-        max_length=MAX_HOPS + 1,
-    )
+    path: list[NodeKey] = Field(min_length=1, max_length=MAX_PATH_NODES)
+    visited_node_keys: list[NodeKey] = Field(default_factory=list, max_length=MAX_SESSION_NODES)
 
     external_user_key: str | None = Field(
         default=None,
@@ -72,7 +75,8 @@ class ExploreResponse(BaseModel):
     path: list[str]
     current_key: str
     current_depth: int
-    max_hops: int
+    max_hops: int = MAX_HOPS
+    visited_node_keys: list[str]
 
     provider_scope: str
     personalized: bool
@@ -112,34 +116,8 @@ def get_genre_stats(conn):
 # =========================================================
 
 def validate_path(conn, path):
-    parsed = [
-        structured.parse(key)
-        for key in path
-    ]
-
-    entity_ids = {
-        ident
-        for kind, ident in parsed
-        if kind == "entity"
-    }
-
-    roots = structured.canonical(
-        conn,
-        entity_ids,
-    )
-
-    normalized = [
-        (
-            kind,
-            roots[ident] if kind == "entity" else ident,
-        )
-        for kind, ident in parsed
-    ]
-
-    normalized_keys = [
-        f"{kind}:{ident}"
-        for kind, ident in normalized
-    ]
+    normalized_keys = normalize_work_keys(conn, structured, path)
+    normalized = [structured.parse(k) for k in normalized_keys]
 
     if len(set(normalized_keys)) != len(normalized_keys):
         raise ValueError("Repeated node in exploration path")
@@ -189,39 +167,42 @@ def validate_path(conn, path):
         list(root_ids),
     )
 
-    for left, right in zip(
-        normalized,
-        normalized[1:],
-    ):
-        if left[0] == right[0]:
-            raise ValueError(
-                "Invalid structured exploration path"
-            )
-
-        if left[0] == "content":
-            content_id = left[1]
-            root_id = right[1]
-
+    work_roots = set()
+    if root_ids:
+        work_roots = {r['entity_id'] for r in conn.execute(
+            "SELECT entity_id FROM public.entity WHERE entity_id=ANY(%s::bigint[]) AND entity_type='WORK'", (sorted(root_ids),)).fetchall()}
+    if any(k == 'entity' and i in work_roots for k,i in normalized[:-1]):
+        raise ValueError("WORK is a terminal node")
+    pairs = []
+    virtual = []
+    for left, right in zip(normalized, normalized[1:]):
+        if left[0] == right[0] == 'content':
+            if {content_types[left[1]], content_types[right[1]]} != {'movie','book'}:
+                raise ValueError("Invalid original-work media pair")
+            virtual.append((left[1],right[1]))
+        elif left[0] == right[0]:
+            raise ValueError("Invalid structured exploration path")
         else:
-            content_id = right[1]
-            root_id = left[1]
+            pairs.append((left[1], right[1]) if left[0] == "content" else (right[1], left[1]))
+    found_virtual = virtual_pairs(conn, structured, virtual)
+    if any(frozenset(p) not in found_virtual for p in virtual):
+        raise ValueError("Path contains an invalid original-work relation")
 
-        edge = conn.execute(
+    # Validate exact pairs in one SQL round trip, including canonical members.
+    if pairs:
+        raw_ids = sorted({ident for ids in members.values() for ident in ids})
+        rows = conn.execute(
             structured.EDGE + """
-                AND ce.content_id = %s
                 AND ce.entity_id = ANY(%s::bigint[])
-                LIMIT 1
+                AND (ce.content_id, r.entity_id) IN (
+                    SELECT * FROM unnest(%s::bigint[], %s::bigint[])
+                )
             """,
-            (
-                content_id,
-                members[root_id],
-            ),
-        ).fetchone()
-
-        if edge is None:
-            raise ValueError(
-                "Path contains an invalid relation"
-            )
+            (raw_ids, [c for c, _ in pairs], [e for _, e in pairs]),
+        ).fetchall()
+        found = {(row["content_id"], row["root_id"]) for row in rows}
+        if not set(pairs).issubset(found):
+            raise ValueError("Path contains an invalid relation")
 
     source_content_type = None
 
@@ -237,14 +218,23 @@ def validate_path(conn, path):
 # 5. Candidate retrieval
 # =========================================================
 
+def normalize_visited(conn, path, visited):
+    keys = sorted(set(normalize_work_keys(conn, structured, path + visited)))
+    for key in keys:
+        structured.parse(key)
+    if len(keys) > MAX_SESSION_NODES:
+        raise ValueError("Session visited node limit exceeded")
+    return keys
+
+
 def retrieve_candidates(
     conn,
     path,
     source_content_type,
+    visited_node_keys=(),
 ):
-    if len(path) >= MAX_HOPS + 1:
+    if len(path) >= MAX_PATH_NODES:
         return []
-
     stats = None
 
     # Genre IDF is required only for forward
@@ -258,8 +248,9 @@ def retrieve_candidates(
     candidates = structured.get_structured_candidates(
         conn,
         path,
-        limit=30,
+        limit=STRUCTURED_POOL_LIMIT,
         stats=stats,
+        visited_node_keys=visited_node_keys,
     )
 
     for candidate in candidates:
@@ -308,13 +299,10 @@ def retrieve_candidates(
                         f"{candidate['diversity_group']}:{media}"
                     )
 
-    # Integrated pool limit.
-    return select_candidates(
-        candidates,
-        limit=MAX_INTEGRATED_CANDIDATES,
-        score_field="base",
-        max_share=1.0,
-    )
+    # Provider already selects a diverse pool. Do not truncate it again.
+    if len(candidates) > STRUCTURED_POOL_LIMIT:
+        raise RuntimeError("Structured provider exceeded its pool limit")
+    return candidates
 
 
 # =========================================================
@@ -382,11 +370,12 @@ def rank_candidates(
         candidates,
         profile,
         features,
+        pool_limit=STRUCTURED_POOL_LIMIT,
     )
 
     return select_candidates(
         ranked,
-        limit=MAX_FINAL_CANDIDATES,
+        limit=PROVIDER_FINAL_LIMIT,
     )
 
 
@@ -468,7 +457,7 @@ def enrich_candidates(conn, candidates):
             node["image_source"] = None
             node["has_image"] = False
 
-    return candidates
+    return attach_short_descriptions(conn, candidates)
 
 
 # =========================================================
@@ -512,10 +501,12 @@ def explore(
                     payload.external_user_key,
                 )
 
+                visited = normalize_visited(conn, path, payload.visited_node_keys)
                 candidates = retrieve_candidates(
                     conn,
                     path,
                     source_content_type,
+                    visited,
                 )
 
     except ValueError as exc:
@@ -536,6 +527,11 @@ def explore(
             detail="Database unavailable",
         ) from None
 
+    if len(path) == MAX_HOPS:
+        for candidate in candidates:
+            candidate["is_expandable"] = False
+            candidate["terminal_reason"] = "hop_limit"
+
     pool_count = len(candidates)
 
     try:
@@ -549,10 +545,9 @@ def explore(
 
             with pool.connection() as conn:
 
-                final_candidates = enrich_candidates(
-                    conn,
-                    final_candidates,
-                )
+                with conn.transaction():
+                    conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                    final_candidates = enrich_candidates(conn, final_candidates)
 
     except (Error, PoolTimeout):
 
@@ -578,9 +573,8 @@ def explore(
 
     terminal_reason = None
 
-    if len(path) >= MAX_HOPS + 1:
+    if len(path) >= MAX_PATH_NODES:
         terminal_reason = "hop_limit"
-
     elif not final_candidates:
         terminal_reason = "no_structured_candidates"
 
@@ -589,6 +583,7 @@ def explore(
         current_key=path[-1],
         current_depth=len(path) - 1,
         max_hops=MAX_HOPS,
+        visited_node_keys=visited,
         provider_scope="structured_only",
         personalized=external_user_key is not None,
         pool_count=pool_count,

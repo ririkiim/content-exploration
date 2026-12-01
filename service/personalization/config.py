@@ -6,3 +6,7 @@ MAX_FINAL_CANDIDATES = 5
 MAX_RELATION_SHARE = 0.5
 HALF_LIFE_DAYS = 30.0
 PERSONALIZATION_ALPHA = 0.2
+
+# Independent provider policy. Legacy API constants above remain until API migration.
+STRUCTURED_POOL_LIMIT = 6
+PROVIDER_FINAL_LIMIT = 3

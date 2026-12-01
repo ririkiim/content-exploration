@@ -2,16 +2,16 @@
 from collections import Counter
 from copy import deepcopy
 from math import floor
-from service.personalization.config import MAX_FINAL_CANDIDATES, MAX_RELATION_SHARE, MAX_INTEGRATED_CANDIDATES
+from service.personalization.config import PROVIDER_FINAL_LIMIT, MAX_RELATION_SHARE
 from .personalized_ranking import bounded
 
 
-def select_candidates(candidates, *, limit=MAX_FINAL_CANDIDATES, score_field='ranking', max_share=MAX_RELATION_SHARE):
+def select_candidates(candidates, *, limit=PROVIDER_FINAL_LIMIT, score_field='ranking', max_share=MAX_RELATION_SHARE):
     """Each node counts once in its assigned primary relation group.
     The engine may supply diversity_group; otherwise use structured primary_role.
     Relax share only after all feasible under-cap candidates are exhausted.
     """
-    if not isinstance(limit,int) or isinstance(limit,bool) or not 1<=limit<=MAX_INTEGRATED_CANDIDATES: raise ValueError('Invalid limit')
+    if not isinstance(limit,int) or isinstance(limit,bool) or not 1<=limit<=PROVIDER_FINAL_LIMIT: raise ValueError('Invalid limit')
     max_share=bounded(max_share,0,1)
     pending=[]; seen=set()
     for original in candidates:
@@ -30,6 +30,9 @@ def select_candidates(candidates, *, limit=MAX_FINAL_CANDIDATES, score_field='ra
     pending.sort(key=lambda c:(-c['score'][score_field],-c['score'].get('base',0),c['node']['key']))
     target=min(limit,len(pending)); cap=max(1,floor(target*max_share)); counts=Counter(); selected=[]
     while pending and len(selected)<target:
+        if any(c['node'].get('entity_type')=='WORK' for c in selected):
+            pending=[c for c in pending if c['node'].get('entity_type')!='WORK']
+        if not pending: break
         available=[c for c in pending if counts[c['diversity_group']]<cap]
         relaxed=not available
         options=available or pending

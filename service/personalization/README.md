@@ -95,26 +95,21 @@ final   : max(0, min(1, ranking))
 
 ## 6. 통합 엔진 연동
 
-권장 순서: Provider별 후보 생성 → canonical 중복 제거 및 근거 병합 → Provider 간 기본 점수 보정 → 통합 후보 최대 15개 → 특성 조회 및 통합 프로필 생성 → 개인화 재랭킹 → 최종 최대 5개.
-
-초기 Provider 상한은 관계별 10개(콘텐츠→배우 5명)이다. 통합 후보 선정은 팀원 엔진의 책임이며 개인화 함수는 15개 초과 입력을 거부한다. 통합 단계에서 다양성을 고려하되 최종 50% 제한을 미리 강제하여 후보를 불필요하게 제거하지 않는다.
+Provider별 독립 후보 생성 → canonical 중복 제거 및 근거 보존 → Provider 내부 기본 점수 설정 → 개인화 재랭킹 → Provider별 최대 3개 선정. 구조화 후보 풀은 최대 6개이며 맥락 후보 풀 상한은 팀원 엔진에서 결정한다. 두 그룹 간 부족 후보 충원은 하지 않는다.
 
 ```python
-from service.personalization.profiles.unified_preference_profile import (
-    build_unified_preference_profile,
-)
-from service.personalization.ranking.personalized_ranking import (
-    load_candidate_features, rerank_candidates,
-)
+from service.personalization.ranking.personalized_ranking import load_candidate_features, rerank_candidates
 from service.personalization.ranking.candidate_selection import select_candidates
 
-# integrated_candidates: 검증·중복 제거·점수 보정 완료, 최대 15개
-# 각 후보의 score.base는 필수 (0~1)
-profile = build_unified_preference_profile(external_user_key)
-features = load_candidate_features(integrated_candidates)
-ranked = rerank_candidates(integrated_candidates, profile, features)
-final_candidates = select_candidates(ranked, limit=5)
+# profile은 요청당 한 번 생성하고 재사용한다.
+# structured_candidates: 검증된 최대 6개, score.base 필수 (0~1)
+features = load_candidate_features(structured_candidates)
+ranked = rerank_candidates(structured_candidates, profile, features)
+final_structured = select_candidates(ranked)
+# 맥락 제공자는 별도 호출하며 pool_limit을 명시한다.
 ```
+
+기존 백엔드의 15→5 및 hop 상수는 다음 API 수정 단계까지 호환용으로 남긴다. 기존 API는 새 개인화 함수와 아직 호환되지 않으므로 API 수정 전 실행하지 않는다.
 
 입력 후보 예시(형식 설명용, 실제 관계 근거는 Provider 반환값 유지):
 
@@ -132,13 +127,15 @@ candidate = {
 
 ### 최종 다양성 선정
 
-목표 수는 min(5, 후보 수). 관계 그룹별 상한은 max(1, floor(목표 수 * .5))이다. 미대표 그룹을 우선 선정하고, 이후 점수순으로 채운다. 상한 내 후보가 소진되면 제한을 완화하고 적게 대표된 그룹을 우선한다. 후보는 지정된 대표 그룹 하나에 집계한다(Provider의 복수 관계 상한 집계와 다름). `selection.rank`, `selection.share_relaxed`, `selection.group_cap`을 반환한다. 반환 순서는 다양성 선정 순서이며 전체 점수 내림차순과 다를 수 있다.
+목표 수는 min(3, 후보 수). 관계 그룹별 상한은 max(1, floor(목표 수 * .5))이다. 미대표 그룹을 우선 선정하고, 이후 점수순으로 채운다. 상한 내 후보가 소진되면 제한을 완화하고 적게 대표된 그룹을 우선한다. 후보는 지정된 대표 그룹 하나에 집계한다(Provider의 복수 관계 상한 집계와 다름). `selection.rank`, `selection.share_relaxed`, `selection.group_cap`을 반환한다. 반환 순서는 다양성 선정 순서이며 전체 점수 내림차순과 다를 수 있다.
 
 관계가 한 종류뿐인 경우 매체 다양성을 확보하려면 통합 엔진에서 적절한 그룹 지정 또는 별도 정책이 필요하다. 현재 최종 선정 함수가 매체 다양성을 자동 보장하지는 않는다. 개인화 없이 기본 점수만으로 선정하려면 `select_candidates(candidates, score_field='base')`를 사용한다.
 
 ## 7. 테스트 및 결과
 
 ```powershell
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$OutputEncoding = [System.Text.Encoding]::UTF8
 python -m compileall -q .\service\personalization
 python -m unittest discover -s service/personalization/tests -v
 python -m service.personalization.tests.run_integration_test
@@ -148,7 +145,7 @@ python -m service.personalization.tests.run_integration_test
 
 통합 테스트는 전용 사용자 `personalization_test_01`의 선호·행동 데이터를 초기화한다. 현재 로컬 ID는 5이며 DB마다 달라질 수 있다. 실행 전 테스트 코드의 ID와 실제 사용자를 일치시키고 안전 검사를 유지한다. 일반 사용자에게 실행하지 않는다.
 
-최종 회귀 테스트: 한강의 적격 관계 17개 → Provider 후보 12개(author 10 / original_author 2) → 최종 5개(도서 3 / 영화 2). 두 관계만으로 5개를 채우기 위해 50% 제한을 완화했다. 직접 싫어요 대상은 .90→.70으로 하락하여 이번 최종 후보에서 제외됐다.
+이전 15→5 정책의 회귀 테스트 기록: 한강의 적격 관계 17개 → Provider 후보 12개(author 10 / original_author 2) → 최종 5개(도서 3 / 영화 2). 두 관계만으로 5개를 채우기 위해 50% 제한을 완화했다. 직접 싫어요 대상은 .90→.70으로 하락하여 이번 최종 후보에서 제외됐다.
 
 | 측정 항목 | 최종 실행 |
 |---|---:|
@@ -165,7 +162,7 @@ python -m service.personalization.tests.run_integration_test
 
 - 개념·토픽·맥락 Provider의 점수 보정 및 공통 노드/관계 계약 확정.
 - 모든 Provider를 고려한 확장 가능 여부, 경로 검증 및 중복 제거.
-- 통합 후보 15개 제한과 다양성 확보, 개념/토픽/시대 특성 및 행동 기록 정책 검토.
+- Provider별 후보 제한과 다양성 확보, 개념/토픽/시대 특성 및 행동 기록 정책 검토.
 - API 및 UI에서 세션·행동·피드백 연결. 표시 순서는 selection.rank, 실제 점수 비교는 ranking 사용.
 - DB 후보가 부족할 때 LLM 보완은 별도 기능으로 구현(자동 verified 관계 적재 금지).
 - 사용자 평가를 통한 가중치 및 다양성 정책 검증. 현재 .2, 30일 등은 초기 정책값이며 최적값으로 입증되지 않았다.

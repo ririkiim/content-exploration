@@ -1,7 +1,7 @@
-"""Read-only reranking of validated, deduplicated integrated candidates."""
+"""Read-only reranking of validated, deduplicated candidates from one provider."""
 from copy import deepcopy
 from math import isfinite
-from service.personalization.config import PERSONALIZATION_ALPHA, MAX_INTEGRATED_CANDIDATES
+from service.personalization.config import PERSONALIZATION_ALPHA, STRUCTURED_POOL_LIMIT
 
 
 def bounded(value, low=-1., high=1.):
@@ -27,14 +27,17 @@ def preference_index(profile):
     return result
 
 
-def rerank_candidates(candidates, profile, features_by_key, *, alpha=PERSONALIZATION_ALPHA):
+def rerank_candidates(candidates, profile, features_by_key, *, alpha=PERSONALIZATION_ALPHA, pool_limit=STRUCTURED_POOL_LIMIT):
     """features_by_key maps node key to iterable of (type,value,content scope).
-    Input score.base is mandatory; provider raw scores are not comparable.
+    Input score.base is mandatory (0..1). Call separately for each provider.
+    Context providers may pass their own positive pool_limit.
     Direct target feedback takes precedence over generalized features.
     """
     alpha = bounded(alpha,0,1)
-    if len(candidates)>MAX_INTEGRATED_CANDIDATES:
-        raise ValueError('Integrated pool exceeds configured limit')
+    if type(pool_limit) is not int or pool_limit < 1:
+        raise ValueError('Invalid pool limit')
+    if len(candidates)>pool_limit:
+        raise ValueError('Provider pool exceeds configured limit')
     index = preference_index(profile)
     direct = {}
     for kind in ('entity','content'):

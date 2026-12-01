@@ -80,6 +80,7 @@ ROLE_TO_STYLE = {
     "screenwriter": "creator",
     "original_author": "creator",
     "original_story": "context",
+    "original_work": "context",
     "represents_work": "context",
     "genre": "theme",
 

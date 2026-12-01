@@ -7,6 +7,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from service.personalization.db import database_url
+from service.personalization.config import STRUCTURED_POOL_LIMIT, PROVIDER_FINAL_LIMIT
 
 from service.personalization.storage.user_preference import (
     save_initial_preferences,
@@ -132,7 +133,7 @@ def load_candidates():
         candidates = provider.get_structured_candidates(
             conn,
             [f"entity:{CANONICAL_ENTITY_ID}"],
-            limit=15,
+            limit=STRUCTURED_POOL_LIMIT,
         )
 
     for candidate in candidates:
@@ -147,7 +148,7 @@ def load_candidates():
         f"{perf_counter() - started:.4f}s"
     )
 
-    check(bool(candidates), "Candidates retrieved")
+    check(0 < len(candidates) <= STRUCTURED_POOL_LIMIT, "Candidates retrieved within pool limit")
 
     return candidates
 
@@ -507,7 +508,7 @@ def main():
 
     check(
         len(final_candidates)
-        == min(5, len(ranked)),
+        == min(PROVIDER_FINAL_LIMIT, len(ranked)),
         "Final candidate count correct",
     )
 

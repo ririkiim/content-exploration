@@ -39,9 +39,8 @@ WORK_KEY = "entity:54793"
 
 USER_KEY = "personalization_test_01"
 
-MAX_HOPS = 3
-MAX_POOL = 15
-MAX_FINAL = 5
+MAX_POOL = 6
+MAX_FINAL = 3
 
 TIMEOUT_SECONDS = 45.0
 
@@ -123,9 +122,12 @@ class TestRunner:
         path,
         user_key=None,
         expected_status=200,
+        visited_node_keys=None,
     ):
 
         payload = {"path": path}
+        if visited_node_keys is not None:
+            payload["visited_node_keys"] = visited_node_keys
 
         if user_key is not None:
             payload["external_user_key"] = user_key
@@ -223,7 +225,7 @@ def validate_exploration(result, expected_path):
 
     assert result["current_depth"] == len(expected_path) - 1
 
-    assert result["max_hops"] == MAX_HOPS
+    assert result["max_hops"] == 10
 
     candidates = result["candidates"]
 
@@ -248,6 +250,12 @@ def validate_exploration(result, expected_path):
         node = candidate["node"]
         score = candidate["score"]
 
+        assert candidate["depth"] == len(expected_path)
+        assert candidate["terminal_reason"] != "hop_limit"
+        assert candidate["relations"]
+        for relation in candidate["relations"]:
+            assert relation["role_label"]
+            assert relation["edge_refs"]
         assert node["key"]
         assert node["label"]
 
@@ -420,7 +428,7 @@ def test_forward(runner):
     assert keys, "No forward candidates"
 
     assert AUTHOR_KEY in keys
-    assert WORK_KEY in keys
+    assert BOOK_KEY in keys
 
     assert result["personalized"] is False
 
@@ -538,27 +546,37 @@ def test_personalization(runner):
     runner.state["personalized"] = personalized
 
 
-def test_hop_limit(runner):
+def test_unlimited_depth(runner):
 
-    path = [
-        MOVIE_KEY,
-        AUTHOR_KEY,
-        BOOK_KEY,
-        WORK_KEY,
-    ]
-
+    path = [BOOK_KEY, AUTHOR_KEY, MOVIE_KEY]
     result = runner.explore(path)
-
-    validate_exploration(result, path)
-
+    keys = validate_exploration(result, path)
+    assert keys, "No fourth-hop candidates"
+    assert all(c["depth"] == len(path) for c in result["candidates"])
+    assert result["terminal_reason"] is None
+    exhausted = [MOVIE_KEY, AUTHOR_KEY, BOOK_KEY]
+    result = runner.explore(exhausted)
+    validate_exploration(result, exhausted)
     assert result["candidate_count"] == 0
-    assert result["candidates"] == []
-    assert result["terminal_reason"] == "hop_limit"
+    assert result["terminal_reason"] == "no_structured_candidates"
 
 
 # =========================================================
 # 6. Explanation tests
 # =========================================================
+
+def test_session_visited(runner):
+    result = runner.explore([MOVIE_KEY], visited_node_keys=[AUTHOR_ALIAS_KEY])
+    keys = validate_exploration(result, [MOVIE_KEY])
+    assert AUTHOR_KEY not in keys
+    assert AUTHOR_KEY in result["visited_node_keys"]
+    assert AUTHOR_ALIAS_KEY not in result["visited_node_keys"]
+    assert keys
+    result = runner.explore([BOOK_KEY], visited_node_keys=[AUTHOR_ALIAS_KEY, MOVIE_KEY])
+    assert result["candidate_count"] == 0
+    runner.explore([MOVIE_KEY] * 12, expected_status=422)
+    runner.explore([MOVIE_KEY], visited_node_keys=[MOVIE_KEY] * 151, expected_status=422)
+
 
 def test_original_explanation(runner):
 
@@ -734,11 +752,11 @@ def test_invalid_path(runner):
 
     # Valid IDs but invalid direct relation.
     runner.explore(
-        [MOVIE_KEY, BOOK_KEY],
+        [MOVIE_KEY, WORK_KEY, BOOK_KEY],
         expected_status=422,
     )
 
-    # More than three hops.
+    # Repeated content in a longer path.
     runner.explore(
         [
             MOVIE_KEY,
@@ -814,7 +832,7 @@ def main():
         ("05 Reverse exploration", test_reverse),
         ("06 Canonical identity", test_canonical),
         ("07 Personalization", test_personalization),
-        ("08 Three-hop limit", test_hop_limit),
+        ("08 Third-hop expansion and exhaustion", test_unlimited_depth),
         ("09 Original type explanation", test_original_explanation),
         ("10 Multi-hop explanation", test_multihop_explanation),
         ("11 Work relation explanation", test_work_explanation),
@@ -824,6 +842,7 @@ def main():
         ("15 Invalid exploration path", test_invalid_path),
         ("16 Invalid explanation request", test_invalid_explanation),
         ("17 Unknown user", test_unknown_user),
+        ("18 Session visited and request limits", test_session_visited),
     ]
 
     with httpx.Client(

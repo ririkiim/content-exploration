@@ -15,10 +15,10 @@ class RankingTests(unittest.TestCase):
         p={'initial_preferences':{'keyword':{'explicit':[{'preference_value':'역사','effective_weight':.5}]}},'feature_signals':[{'preference_type':'keyword','preference_value':'역사','score':-.8}]}
         self.assertAlmostEqual(rerank_candidates([candidate(1,'cast')],p,{'entity:1':[('keyword','역사',None)]})[0]['score']['final'],.8)
     def test_diversity(self):
-        cs=[candidate(i,'cast',.9) for i in range(1,6)]+[candidate(i,r,.5) for i,r in enumerate(['director','genre','topic','author'],6)]
-        out=select_candidates(rerank_candidates(cs,{},{})); self.assertEqual(len({c['diversity_group'] for c in out}),5)
+        cs=[candidate(i,'cast',.9) for i in range(1,5)]+[candidate(i,r,.5) for i,r in enumerate(['director','genre'],5)]
+        out=select_candidates(rerank_candidates(cs,{},{})); self.assertEqual(len({c['diversity_group'] for c in out}),3)
     def test_relax(self):
-        out=select_candidates(rerank_candidates([candidate(i,'cast') for i in range(1,6)],{},{})); self.assertEqual(len(out),5); self.assertTrue(out[-1]['selection']['share_relaxed'])
+        out=select_candidates(rerank_candidates([candidate(i,'cast') for i in range(1,6)],{},{})); self.assertEqual(len(out),3); self.assertTrue(out[-1]['selection']['share_relaxed'])
     def test_duplicate(self):
         with self.assertRaises(ValueError): rerank_candidates([candidate(1,'cast')]*2,{}, {})
     def test_short(self):
@@ -48,4 +48,25 @@ class RankingTests(unittest.TestCase):
         self.assertEqual(select_candidates(out)[0]['score']['ranking'],1.5)
     def test_explicit_base_selection(self):
         self.assertEqual(len(select_candidates([candidate(1,'cast')],score_field='base')),1)
+    def test_pool_limit(self):
+        cs=[candidate(i,'cast') for i in range(7)]
+        with self.assertRaises(ValueError): rerank_candidates(cs,{}, {})
+        self.assertEqual(len(rerank_candidates(cs,{}, {},pool_limit=7)),7)
+        for invalid in (0, True, 1.5):
+            with self.assertRaises(ValueError): rerank_candidates([],{}, {},pool_limit=invalid)
+    def test_final_limit(self):
+        with self.assertRaises(ValueError): select_candidates([],limit=4)
+        self.assertEqual(select_candidates([]),[])
+    def test_two_groups_relax(self):
+        cs=[candidate(1,'author',.9),candidate(2,'author',.8),candidate(3,'original_author',.7)]
+        out=select_candidates(rerank_candidates(cs,{},{}))
+        self.assertEqual([c['node']['key'] for c in out],['entity:1','entity:3','entity:2'])
+        self.assertEqual([c['selection']['share_relaxed'] for c in out],[False,False,True])
+        self.assertEqual(out[0]['selection']['group_cap'],1)
+    def test_independent_pools(self):
+        a=[candidate(i,'cast') for i in range(1,7)]
+        b=[candidate(i,'topic') for i in range(7,15)]
+        self.assertEqual(len(select_candidates(rerank_candidates(a,{},{}))),3)
+        self.assertEqual(len(select_candidates(rerank_candidates(b,{}, {},pool_limit=8))),3)
+        self.assertEqual(len(select_candidates(rerank_candidates(b[:1],{},{}))),1)
 if __name__=='__main__': unittest.main()

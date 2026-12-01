@@ -19,9 +19,8 @@ from pathlib import Path
 from importlib import import_module
 
 
-get_structured_candidates = import_module(
-    "07_1_structured_candidates"
-).get_structured_candidates
+provider = import_module("07_1_structured_candidates")
+get_structured_candidates = provider.get_structured_candidates
 
 
 # =========================================================
@@ -85,7 +84,7 @@ def main():
     parser.add_argument(
         "--limit",
         type=int,
-        default=30,
+        default=provider.DEFAULT_POOL_LIMIT,
     )
 
     args = parser.parse_args()

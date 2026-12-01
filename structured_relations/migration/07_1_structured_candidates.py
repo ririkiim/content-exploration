@@ -1,8 +1,9 @@
-"""Read-only structured provider v3.
+"""Read-only structured provider v6.
 Pass genre_stats(conn) as stats to reuse a snapshot in the service.
 Expandability is structured-only; final decisions belong to the integrated engine.
-Scores are provisional, not cross-provider calibrated.
+Scores are provider-local. Mixed-path adjacency validation belongs to the caller.
 """
+from service.common.work_identity import normalize_work_keys, virtual_candidates, resolve_work_books
 import math
 import sys
 from time import perf_counter
@@ -64,18 +65,27 @@ def entity_next_types(conn, root_ids, visited_c):
     return result
 
 
-def content_next_ids(conn, content_ids, visited_e):
-    sql = f"""
-    SELECT candidate.content_id FROM unnest(%s::bigint[]) candidate(content_id)
-    WHERE EXISTS (
-        SELECT 1 FROM public.content_entity ce
-        JOIN public.content c ON c.content_id=ce.content_id
-        JOIN public.entity e ON e.entity_id=ce.entity_id
-        JOIN public.entity r ON r.entity_id=COALESCE(e.canonical_entity_id,e.entity_id)
-        WHERE ce.content_id=candidate.content_id
-        AND NOT (r.entity_id=ANY(%s::bigint[])) AND {ELIGIBLE_FILTER}
-    )"""
-    return {x['content_id'] for x in rows(conn, sql, (list(content_ids), visited_e), label="content_next_ids")}
+def content_next_ids(conn, content_ids, visited_e, visited_c=()):
+    if not content_ids:
+        return set()
+    edges = rows(conn, EDGE + " AND ce.content_id=ANY(%s::bigint[])", (list(content_ids),), label="content_next_edges")
+    work_edges = [e for e in edges if e['link_role'] in ('original_story','represents_work')]
+    books = resolve_work_books(conn, EDGE, {e['root_id'] for e in work_edges})
+    reverse_roots = {e['root_id'] for e in work_edges if e['link_role']=='represents_work' and e['root_id'] in books}
+    reverse = rows(conn, EDGE + " AND ce.link_role='original_story' AND r.entity_id=ANY(%s::bigint[]) AND NOT (ce.content_id=ANY(%s::bigint[]))", (sorted(reverse_roots),list(visited_c)), label="adaptation_next") if reverse_roots else []
+    reverse_available = {e['root_id'] for e in reverse}
+    result = set()
+    for e in edges:
+        root, cid, role = e['root_id'],e['content_id'],e['link_role']
+        if role=='represents_work':
+            available = root in reverse_available
+        elif role=='original_story' and root in books:
+            available = books[root][0]['content_id'] not in visited_c
+        else:
+            available = root not in visited_e
+        if available:
+            result.add(cid)
+    return result
 
 
 def billing(conn, edges):
@@ -105,6 +115,7 @@ def parse(key):
 
 # Caps count every retained relation role, not just the primary role.
 # A multi-role node consumes one slot in each of its roles; evidence is never removed.
+DEFAULT_POOL_LIMIT = 6
 MAX_CAST_CANDIDATES = 5
 MAX_CANDIDATES_PER_RELATION = 10
 
@@ -150,41 +161,80 @@ def select_provider_pool(candidates, *, forward, limit):
     return sorted(selected, key=lambda c: (-c['score']['raw'], c['node']['key']))
 
 
-def get_structured_candidates(conn, path, limit=30, stats=None):
+def parse_path_key(key):
+    # Keep parse() strict for existing structured-only callers.
+    if not isinstance(key, str):
+        raise ValueError('Invalid path key')
+    kind, sep, value = key.partition(':')
+    if kind in ('content', 'entity'):
+        return parse(key)
+    if sep and kind in ('concept', 'topic', 'era') and value and not any(ch.isspace() for ch in value):
+        return kind, value
+    raise ValueError('Invalid path key')
+
+
+ROLE_LABELS = {
+    'cast': ('출연 배우', '출연 작품'),
+    'director': ('감독', '연출 작품'),
+    'screenwriter': ('각본가', '각본 작품'),
+    'original_author': ('원작자', '원작 기반 작품'),
+    'original_story': ('원작', '원작 기반 작품'),
+    'genre': ('장르', '해당 장르 작품'),
+    'author': ('저자', '저술 작품'),
+    'represents_work': ('해당 작품', '해당 도서'),
+    'original_work': ('원작', '각색 작품'),
+}
+
+
+def get_structured_candidates(conn, path, limit=DEFAULT_POOL_LIMIT, stats=None, *, visited_node_keys=()):
     started = perf_counter()
-    if not 1<=len(path)<=4 or not 1<=limit<=100: raise ValueError('Invalid path or limit')
-    parsed=[parse(k) for k in path]
-    roots=canonical(conn,{i for k,i in parsed if k=='entity'})
-    path=[f'{k}:{roots[i] if k=="entity" else i}' for k,i in parsed]
-    if len(set(path))!=len(path): raise ValueError('Repeated node')
-    kind, ident=parse(path[-1]); forward=kind=='content'; direction='content_to_entity' if forward else 'entity_to_content'
-    visited_c=[i for k,i in map(parse,path) if k=='content']; visited_e=[i for k,i in map(parse,path) if k=='entity']
+    if not path or not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 100:
+        raise ValueError('Invalid path or limit')
+    module = sys.modules[__name__]
+    path = normalize_work_keys(conn, module, path)
+    extra = [parse_path_key(k) for k in normalize_work_keys(conn, module, visited_node_keys)]
+    parsed = [parse_path_key(k) for k in path]
+    if len(set(path)) != len(path):
+        raise ValueError('Repeated node')
+    kind, ident = parsed[-1]
+    forward = kind == 'content'
+    direction = 'content_to_entity' if forward else 'entity_to_content'
+    path_c = [i for k, i in parsed if k == 'content']
+    visited_c = sorted({i for k, i in parsed + extra if k == 'content'})
+    visited_e = sorted({i for k, i in parsed + extra if k == 'entity'})
     source_type=None
     if visited_c:
         cs=rows(conn,"SELECT content_id,content_type FROM public.content WHERE content_id=ANY(%s::bigint[]) AND merge_status='ACTIVE'",(visited_c,))
         types={x['content_id']:x['content_type'] for x in cs}
         if len(types)!=len(visited_c): raise ValueError('Unknown or inactive content')
-        source_type=types[visited_c[-1]]
-    if len(path)==4: return []
+        source_type=types[path_c[-1]] if path_c else None
+    if kind not in ('content', 'entity'): return []
+    if not forward:
+        kind_rows=rows(conn, 'SELECT entity_type FROM public.entity WHERE entity_id=%s', (ident,))
+        if kind_rows[0]['entity_type']=='WORK': return []
     if forward:
-        edges=rows(conn,EDGE+' AND ce.content_id=%s AND NOT (r.entity_id=ANY(%s::bigint[]))',(ident,visited_e), label="content_to_entity_edges")
+        edges=rows(conn,EDGE+" AND ce.content_id=%s AND (ce.link_role='represents_work' OR NOT (r.entity_id=ANY(%s::bigint[])))",(ident,visited_e), label="content_to_entity_edges")
     else:
         edges=rows(conn,EDGE+' AND ce.entity_id=ANY(%s::bigint[]) AND NOT (ce.content_id=ANY(%s::bigint[]))',(members(conn,[ident])[ident],visited_c), label="entity_to_content_edges")
-    if not edges: return []
+    virtual = {}
+    if forward:
+        virtual, hidden = virtual_candidates(conn, module, ident, source_type, edges, visited_c)
+        edges = [e for e in edges if e['link_role']!='represents_work' and e['root_id'] not in hidden]
+    if not edges and not virtual: return []
     groups=defaultdict(list)
     for x in edges: groups[x['root_id'] if forward else x['content_id']].append(x)
     orders=billing(conn,edges)
     if forward and stats is None and any(x['link_role']=='genre' for x in edges): stats=genre_stats(conn)
     stats=stats or {}
     if forward:
-        next_types=entity_next_types(conn,list(groups),visited_c)
+        next_types=entity_next_types(conn,[g for g in groups if groups[g][0]['entity_type']!='WORK'],visited_c)
     else:
-        next_ids=content_next_ids(conn,list(groups),visited_e) if len(path)<3 else set()
+        next_ids=content_next_ids(conn,list(groups),sorted(set(visited_e)|{ident}),visited_c)
     scoring_started=perf_counter()
     result=[]
     for gid, group in groups.items():
         x=group[0]; has_next=bool(next_types[gid]) if forward else gid in next_ids
-        expandable=has_next and len(path)<3
+        expandable=has_next and x['entity_type']!='WORK' if forward else has_next
         cross=bool(source_type and (any(t!=source_type for t in next_types[gid]) if forward else x['content_type']!=source_type))
         rel=[]
         for role in sorted({y['link_role'] for y in group}):
@@ -195,11 +245,23 @@ def get_structured_candidates(conn, path, limit=30, stats=None):
             src=next((s for s in preferred if by_source[s]),None); order=min(by_source[src]) if src else None
             n=stats.get((x['content_type'],None),0); df=stats.get((x['content_type'],x['root_id']),0)
             idf=math.log((n+1)/(df+1))/math.log(n+1) if forward and n and role=='genre' else 0.
-            rel.append(dict(role=role,direction=direction,edge_refs=[{'table':'public.content_entity','id':y['content_entity_id'],'original_entity_id':y['entity_id']} for y in sorted(rr,key=lambda y:y['content_entity_id'])],canonical_entity_id=x['root_id'],fact_status='verified',evidence_status='checked',relation_basis='source_fact',next_hop_eligible=True,billing_source=src,billing_order=order,idf=idf,score=score(role,direction,order,idf,expandable,cross)))
+            rel.append(dict(role=role,role_label=ROLE_LABELS[role][0 if forward else 1],direction=direction,edge_refs=[{'table':'public.content_entity','id':y['content_entity_id'],'original_entity_id':y['entity_id']} for y in sorted(rr,key=lambda y:y['content_entity_id'])],canonical_entity_id=x['root_id'],fact_status='verified',evidence_status='checked',relation_basis='source_fact',next_hop_eligible=True,billing_source=src,billing_order=order,idf=idf,score=score(role,direction,order,idf,expandable,cross)))
         rel.sort(key=lambda r:(-r['score'],r['role']))
         node=dict(key=f'{"entity" if forward else "content"}:{gid}',kind='entity' if forward else 'content',id=gid,label=x['entity_name'] if forward else x['title'])
         node['entity_type' if forward else 'content_type']=x['entity_type'] if forward else x['content_type']
-        result.append(dict(node=node,from_key=path[-1],depth=len(path),provider='structured',score=dict(raw=rel[0]['score'],calibrated=None,version='structured-v3',features=dict(primary_role=rel[0]['role'],cross_media=cross, expansion_scope='structured_only')),relations=rel,is_expandable=expandable,terminal_reason=None if expandable else ('hop_limit' if len(path)==3 else 'no_structured_neighbor')))
+        result.append(dict(node=node,from_key=path[-1],depth=len(path),provider='structured',score=dict(raw=rel[0]['score'],calibrated=None,version='structured-v6',features=dict(primary_role=rel[0]['role'],cross_media=cross, expansion_scope='structured_only')),relations=rel,is_expandable=expandable,terminal_reason=None if expandable else ('unlinked_work' if forward and x['entity_type']=='WORK' else 'no_structured_neighbor')))
+    # Virtual content-to-content relations retain both physical edge types.
+    if virtual:
+        next_ids = content_next_ids(conn, list(virtual), visited_e, visited_c)
+        for gid, items in virtual.items():
+            target = items[0][2]
+            # A represents_work edge alone is not an expandable neighbor.
+            expandable = gid in next_ids
+            physical = {e['content_entity_id']:e for original, books, _ in items for e in [original]+books}
+            work_ids = sorted({original['root_id'] for original, _, _ in items})
+            raw = score('original_story','content_to_entity',expandable=expandable,cross=True)
+            relation = dict(role='original_work',role_label='원작' if source_type=='movie' else '각색 작품',direction='movie_to_book' if source_type=='movie' else 'book_to_movie',edge_refs=[{'table':'public.content_entity','id':i,'original_entity_id':physical[i]['entity_id']} for i in sorted(physical)],work_ids=work_ids,fact_status='verified',evidence_status='checked',relation_basis='source_fact',next_hop_eligible=True,score=raw)
+            result.append(dict(node=dict(key=f'content:{gid}',kind='content',id=gid,label=target['title'],content_type=target['content_type']),from_key=path[-1],depth=len(path),provider='structured',score=dict(raw=raw,calibrated=None,version='structured-v6',features=dict(primary_role='original_work',cross_media=True,expansion_scope='structured_only')),relations=[relation],is_expandable=expandable,terminal_reason=None if expandable else 'no_structured_neighbor'))
     selected = select_provider_pool(result, forward=forward, limit=limit)
     role_counts = defaultdict(int)
     for c in selected:
