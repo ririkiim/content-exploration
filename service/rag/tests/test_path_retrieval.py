@@ -16,12 +16,14 @@ class Tests(unittest.TestCase):
             result=retrieve_selected_paths(None,request)
             self.assertEqual(ev.call_count,1)
             return result
-    def test_shared_prefix(self):
-        r=self.run_fixture([path(['content:1','entity:22'],[10]),path(['content:1','entity:2','content:3'],[10,12],'p2')])
+    def test_order_and_alias(self):
+        r=self.run_fixture([path(['content:1','entity:22','content:3'],[10,12])])
         self.assertEqual(r['metrics']['physical_edge_count'],2)
         self.assertEqual(r['metrics']['relation_count'],2)
-        self.assertEqual(r['paths'][0]['relation_refs'][0],r['paths'][1]['relation_refs'][0])
+        self.assertEqual(r['paths'][0]['nodes'],['content:1','entity:2','content:3'])
         self.assertEqual(r['relations'][r['paths'][0]['relation_refs'][0]]['relations'][0]['role'],'cast')
+    def test_distinct_paths_rejected(self):
+        with self.assertRaises(ValueError): self.run_fixture([path(['content:1','entity:2'],[10]),path(['content:1','entity:2','content:3'],[10,12],'p2')])
     def test_wrong_edge(self):
         with self.assertRaises(ValueError): self.run_fixture([path(['content:1','entity:2'],[12])])
     def test_cycle(self):

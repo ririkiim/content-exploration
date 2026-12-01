@@ -10,11 +10,11 @@ def fixture():
     def edge(i,role):
         return {'content_entity_id':i,'role':role,'fact_status':'verified','evidence_status':'checked','relation_basis':'source_fact','evidence':[{'evidence_id':i+100,'source_name':'metadata','evidence_text':'근거 '*100}]}
     e1=edge(1,'original_story'); e1['original_type']='소설'
-    return {'retrieval_version':'selected-path-v2','provider_scope':'structured_only','root_key':a,'nodes':nodes,'paths':[{'path_id':'a','nodes':[a,b],'relation_refs':['R1']},{'path_id':'b','nodes':[a,b,c],'relation_refs':['R1','R2']}],'relations':{'R1':{'from_key':a,'to_key':b,'direction':'movie_to_book','relations':[{'role':'original_work','work_ids':[7],'edges':[e1,edge(2,'represents_work')]}]},'R2':{'from_key':b,'to_key':c,'direction':'content_to_entity','relations':[{'role':'author','edges':[edge(3,'author')]}]}}}
+    return {'retrieval_version':'selected-path-v2','provider_scope':'structured_only','root_key':a,'nodes':nodes,'paths':[{'path_id':'b','nodes':[a,b,c],'relation_refs':['R1','R2']}],'relations':{'R1':{'from_key':a,'to_key':b,'direction':'movie_to_book','relations':[{'role':'original_work','work_ids':[7],'edges':[e1,edge(2,'represents_work')]}]},'R2':{'from_key':b,'to_key':c,'direction':'content_to_entity','relations':[{'role':'author','edges':[edge(3,'author')]}]}}}
 
 class Tests(unittest.TestCase):
-    def test_shared(self):
-        r=fixture(); old=deepcopy(r); x=build_path_context(r); self.assertEqual(r,old); self.assertEqual(x['metrics']['relation_count'],2); self.assertEqual(x['metrics']['node_count'],3); self.assertEqual(x['context']['paths'][0]['relations'][0],x['context']['paths'][1]['relations'][0])
+    def test_single_order(self):
+        r=fixture(); old=deepcopy(r); x=build_path_context(r); self.assertEqual(r,old); self.assertEqual(x['metrics']['relation_count'],2); self.assertEqual(x['metrics']['node_count'],3); self.assertEqual(x['context']['paths'][0]['relations'],['R1','R2'])
     def test_virtual(self):
         x=build_path_context(fixture()); f=x['context']['relations'][0]['facts'][0]; self.assertEqual(f['role'],'original_work'); self.assertEqual(f['original_type'],'소설'); self.assertEqual(x['fact_registry'][f['ref']]['edge_ids'],[1,2]); self.assertEqual(len(f['evidence_refs']),2)
     def test_hash(self):
@@ -36,11 +36,15 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError): build_path_context(r)
     def test_max_paths(self):
         r=fixture(); r['paths']=[]; r['nodes']={}; r['relations']={}; root='content:1'; r['root_key']=root
-        for p in range(3):
+        for p in range(1):
             keys=[root]+[f'{"entity" if i%2 else "content"}:{100*p+i+2}' for i in range(1,11)]; refs=[]
             for k in keys: r['nodes'][k]={'key':k,'kind':k.split(':')[0],'label':k}
             for i,(a,b) in enumerate(zip(keys,keys[1:])):
                 ref=f'{p}-{i}'; refs.append(ref); e=deepcopy(fixture()['relations']['R2']['relations'][0]['edges'][0]); e['content_entity_id']=p*10+i+1; e['evidence'][0]['evidence_id']=p*10+i+1
                 r['relations'][ref]={'from_key':a,'to_key':b,'direction':'content_to_entity' if i%2==0 else 'entity_to_content','relations':[{'role':'cast','edges':[{**e,'role':'cast'}]}]}
             r['paths'].append({'path_id':str(p),'nodes':keys,'relation_refs':refs})
-        x=build_path_context(r); self.assertEqual(x['metrics']['relation_count'],30); self.assertEqual(x['metrics']['node_count'],31)
+        x=build_path_context(r); self.assertEqual(x['metrics']['relation_count'],10); self.assertEqual(x['metrics']['node_count'],11)
+
+    def test_multiple_paths_rejected(self):
+        r=fixture(); r['paths'].append(deepcopy(r['paths'][0]))
+        with self.assertRaises(ValueError): build_path_context(r)

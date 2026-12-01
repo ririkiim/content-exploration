@@ -107,6 +107,7 @@ def load_nodes(conn, keys):
                 title,
                 contributors,
                 release_year,
+                pub_year,
                 overview,
                 description_source
 
@@ -134,6 +135,7 @@ def load_nodes(conn, keys):
                 "label": build_display_title(row["title"], row["content_type"], row["contributors"]),
                 "content_type": row["content_type"],
                 "release_year": row["release_year"],
+                "edition_publication_year": row["pub_year"] if row["content_type"] == "book" else None,
                 "overview": truncate_text(
                     row["overview"],
                     MAX_OVERVIEW_CHARS,

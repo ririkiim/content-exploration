@@ -5,7 +5,7 @@ from time import perf_counter
 from service.common.exploration_policy import MAX_PATH_NODES, MAX_EXPLANATION_PATHS
 from service.rag.context_builder import clean_text, serialize_context
 
-VERSION = 'path-context-v1'
+VERSION = 'path-context-v2'
 MAX_CONTEXT_CHARS = 24000
 ROLES = {'cast','director','screenwriter','author','original_author','original_story','genre','original_work'}
 
@@ -41,8 +41,10 @@ def build_path_context(result, *, max_chars=MAX_CONTEXT_CHARS):
             ref = f'N{len(nr)+1}'; nr[key]=ref; node_registry[ref]=deepcopy(node)
             require(node.get('key')==key and node.get('kind') in ('content','entity') and isinstance(node.get('label'),str) and bool(node['label'].strip()), 'Invalid node metadata')
             item = {'ref':ref,'kind':node['kind'],'label':node['label']}
-            for field in ('content_type','entity_type','release_year'):
+            for field in ('content_type','entity_type'):
                 if node.get(field) is not None: item[field]=node[field]
+            year_field = "edition_publication_year" if node.get("content_type") == "book" else "release_year"
+            if node.get(year_field) is not None: item[year_field] = node[year_field]
             if node.get('overview'): item['overview']=clean_text(node['overview'],200)
             context['nodes'].append(item)
         for a,b,ref in zip(keys,keys[1:],refs):
@@ -96,7 +98,7 @@ def build_path_context(result, *, max_chars=MAX_CONTEXT_CHARS):
         for item in context[collection]: item.pop(field,None)
         actions.append('removed_'+field)
     payload=serialize_context(context)
-    require(len(payload)<=max_chars,'Required path facts exceed context budget; select fewer paths')
+    require(len(payload)<=max_chars,'Required path facts exceed context budget; select a shorter path')
     # Include complete provenance in cache identity, not timing metrics.
     provenance=serialize_context({'context':context,'nodes':node_registry,'relations':relation_registry,'paths':pr})
     return {'context_version':VERSION,'context':context,'context_json':payload,'context_hash':sha256(payload.encode('utf-8')).hexdigest(),'provenance_hash':sha256(provenance.encode('utf-8')).hexdigest(),'node_registry':node_registry,'path_registry':{v:k for k,v in pr.items()},'relation_registry':relation_registry,'fact_registry':fact_registry,'physical_edge_registry':physical_registry,'evidence_registry':evidence_registry,'metrics':{'path_count':len(paths),'node_count':len(nr),'relation_count':len(rr),'fact_count':len(fr),'physical_edge_count':len(physical_registry),'evidence_count':len(er),'before_budget_chars':before,'context_chars':len(payload),'max_context_chars':max_chars,'budget_actions':actions,'elapsed_seconds':round(perf_counter()-started,6)}}
