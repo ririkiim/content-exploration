@@ -22,8 +22,8 @@ from service.personalization.ranking.personalized_ranking import (
     load_candidate_features,
     rerank_candidates,
 )
-from service.personalization.ranking.candidate_selection import (
-    select_candidates,
+from service.personalization.ranking.strength_selection import (
+    prepare_pool, select_with_strength, selection_metrics,
 )
 from service.personalization.config import (
     STRUCTURED_POOL_LIMIT,
@@ -61,6 +61,7 @@ NodeKey = Annotated[str, Field(min_length=1, max_length=MAX_NODE_KEY_LENGTH)]
 
 
 class ExploreRequest(BaseModel):
+    personalization_level: int = Field(default=1, ge=0, le=3, strict=True)
     path: list[NodeKey] = Field(min_length=1, max_length=MAX_PATH_NODES)
     visited_node_keys: list[NodeKey] = Field(default_factory=list, max_length=MAX_SESSION_NODES)
 
@@ -80,6 +81,9 @@ class ExploreResponse(BaseModel):
 
     provider_scope: str
     personalized: bool
+    personalization_level: int
+    effective_personalization_level: int
+    selection_metrics: dict[str, Any]
 
     pool_count: int
     candidate_count: int
@@ -343,40 +347,16 @@ def validate_user(conn, external_user_key):
 # 7. Personalized ranking
 # =========================================================
 
-def rank_candidates(
-    candidates,
-    external_user_key,
-):
-    if not candidates:
-        return []
-
-    if external_user_key is None:
-
-        # Neutral ranking for anonymous exploration.
-        profile = {}
-        features = {}
-
-    else:
-
-        profile = build_unified_preference_profile(
-            external_user_key
-        )
-
-        features = load_candidate_features(
-            candidates
-        )
-
-    ranked = rerank_candidates(
-        candidates,
-        profile,
-        features,
-        pool_limit=STRUCTURED_POOL_LIMIT,
-    )
-
-    return select_candidates(
-        ranked,
-        limit=PROVIDER_FINAL_LIMIT,
-    )
+def rank_candidates(candidates, external_user_key, level):
+    baseline, active_pool = prepare_pool(candidates, level)
+    profile = {}
+    features = {}
+    if active_pool and external_user_key is not None and level > 0:
+        profile = build_unified_preference_profile(external_user_key)
+        features = load_candidate_features(active_pool)
+    ranked = rerank_candidates(active_pool, profile, features)
+    final = select_with_strength(baseline, ranked, level)
+    return final, len(active_pool), selection_metrics(baseline, final)
 
 
 # =========================================================
@@ -532,13 +512,12 @@ def explore(
             candidate["is_expandable"] = False
             candidate["terminal_reason"] = "hop_limit"
 
-    pool_count = len(candidates)
+    effective_level = payload.personalization_level if external_user_key is not None else 0
 
     try:
 
-        final_candidates = rank_candidates(
-            candidates,
-            external_user_key,
+        final_candidates, pool_count, metrics = rank_candidates(
+            candidates, external_user_key, effective_level,
         )
 
         if final_candidates:
@@ -585,7 +564,10 @@ def explore(
         max_hops=MAX_HOPS,
         visited_node_keys=visited,
         provider_scope="structured_only",
-        personalized=external_user_key is not None,
+        personalized=external_user_key is not None and effective_level > 0,
+        personalization_level=payload.personalization_level,
+        effective_personalization_level=effective_level,
+        selection_metrics=metrics,
         pool_count=pool_count,
         candidate_count=len(final_candidates),
         candidates=final_candidates,

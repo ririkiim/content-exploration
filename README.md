@@ -101,7 +101,7 @@ API 문서: http://127.0.0.1:8000/docs
 | GET | `/api/contents/search` | 콘텐츠 검색 |
 | GET | `/api/contents/{content_id}` | 콘텐츠 상세 조회 |
 | POST | `/api/explore` | 관계 기반 탐색 및 개인화 |
-| POST | `/api/explain` | 탐색 경로 및 후보 관계 설명 |
+| POST | `/api/exploration/explain` | 선택한 단일 탐색 경로의 RAG 기반 의미 해석 및 개인화된 취향 발견 |
 
 탐색 API와 설명 API는 분리되어 있으며, 설명 생성은 탐색 결과 반환 이후 별도로 요청한다.
 
