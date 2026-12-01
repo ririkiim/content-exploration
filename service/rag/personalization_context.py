@@ -1,7 +1,7 @@
 """Pure adapter; no raw logs, identifiers, or new preference scoring."""
 from hashlib import sha256
 from service.personalization.ranking.personalized_ranking import preference_index
-from service.rag.context_builder import serialize_context
+from service.rag.text_utils import serialize_context
 
 VERSION = 'path-personalization-v1'
 TYPES = ('topic','keyword','exploration_style','genre','entity_type','content_type')

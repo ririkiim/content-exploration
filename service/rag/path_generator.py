@@ -1,12 +1,7 @@
 """One-call path interpretation. References are structural checks, not semantic proof."""
 import json
-from time import perf_counter
-import httpx
-from service.rag.config import get_api_key
-from service.rag.generator import request_model, reject_duplicate_keys, reject_json_constant, ResponseValidationError
-from service.rag.context_builder import serialize_context
-from service.rag.personalization_context import build_personalization_context
-from service.rag.short_description import describe_short, describe_virtual
+from service.rag.llm_client import request_model, reject_duplicate_keys, reject_json_constant, ResponseValidationError
+from service.rag.text_utils import serialize_context
 
 PROMPT_VERSION='path-interpretation-v4'
 MAX_TEXT=500
@@ -93,44 +88,3 @@ def validate_answer(answer,bundle,personal):
     us=refs('preference_refs',{u['ref'] for u in personal['context']['interests']})
     tags=data['tags']; require(isinstance(tags,list) and len(tags)<=3 and all(isinstance(t,str) and 0<len(t.strip())<=30 for t in tags)); require(len(set(tags))==len(tags) and (not tags or bool(us)))
     return data
-
-def fallback(bundle):
-    ctx=bundle['context']; nodes={n['ref']:n for n in ctx['nodes']}; relations={r['ref']:r for r in ctx['relations']}
-    # Return a compact grounded fact per path, not a fabricated interpretation.
-    sentences=[]; fs=set(); ns=set(); ps=[]
-    for p in ctx['paths']:
-        r=relations[p['relations'][0]]; f=r['facts'][0]; a,b=nodes[r['from']],nodes[r['to']]
-        if f['role']=='original_work':
-            sentence=f"{b['label']}: "+describe_virtual(a,b,[{'role':'original_story','original_type':f.get('original_type')}])
-        else:
-            forward=r['direction']=='content_to_entity'; c,e=(a,b) if forward else (b,a)
-            sentence=f"{e['label']}: {describe_short(f['role'],c,e,forward=forward,original_type=f.get('original_type'))}" if forward else f"{c['label']}: {describe_short(f['role'],c,e,forward=forward,original_type=f.get('original_type'))}"
-        if sentence not in sentences: sentences.append(sentence)
-        fs.add(f['ref']); ns.update((a['ref'],b['ref'])); ps.append(p['ref'])
-    text=' '.join(sentences)
-    # Never truncate a fact mid-sentence. Structured references remain available.
-    if len(text)>MAX_TEXT: text='선택한 경로의 검증된 관계는 마인드맵에서 확인할 수 있습니다.'
-    return {'text':text,'tags':[],'path_refs':ps,'fact_refs':sorted(fs),'node_refs':sorted(ns),'preference_refs':[]}
-
-def generate_path_explanation(bundle, *, profile=None, use_llm=False, client=None, api_key=None):
-    started=perf_counter(); personal=build_personalization_context(profile); prompt=build_prompt(bundle,personal)
-    calls=0; model=None; usage={}; reason='llm_disabled'; result=None; api_elapsed=0.
-    if use_llm:
-        try: key=api_key if api_key is not None else get_api_key()
-        except RuntimeError: reason='missing_api_key'
-        else:
-            t=perf_counter()
-            try:
-                calls+=1
-                if client is None:
-                    with httpx.Client() as owned: answer,model,usage=request_model(owned,prompt,key)
-                else: answer,model,usage=request_model(client,prompt,key)
-                result=validate_answer(answer,bundle,personal); reason=None
-            except httpx.TimeoutException: reason='api_timeout'
-            except httpx.HTTPStatusError as exc: reason=f'http_{exc.response.status_code}'
-            except httpx.RequestError: reason='api_request_error'
-            except ResponseValidationError: reason='invalid_model_response'
-            finally: api_elapsed=perf_counter()-t
-    source='llm' if result is not None else 'rule_based'
-    if result is None: result=fallback(bundle)
-    return {'prompt_version':PROMPT_VERSION,'context_hash':bundle['context_hash'],'provenance_hash':bundle['provenance_hash'],'personalization_context_hash':personal['personalization_context_hash'],'generation_source':source,'fallback_reason':reason,'model':model,'explanation':result,'metrics':{'api_calls':calls,'prompt_chars':len(prompt),'api_elapsed_seconds':round(api_elapsed,6),'elapsed_seconds':round(perf_counter()-started,6),'usage':usage}}

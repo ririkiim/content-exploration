@@ -40,16 +40,14 @@ def get_api_key():
     return api_key
 
 
-# =========================================================
-# Generation configuration
-# =========================================================
+def llm_enabled():
 
-PROMPT_VERSION = "rag-explanation-v2"
-
-GENERATOR_VERSION = "rag-generator-v3"
-
-MAX_EXPLANATION_CHARS = 200
-
-MAX_RESPONSE_CHARS = 20000
-
-MAX_CANDIDATES = 5
+    return os.getenv(
+        "RAG_LLM_ENABLED",
+        "false",
+    ).strip().lower() in {
+        "true",
+        "1",
+        "yes",
+        "on",
+    }

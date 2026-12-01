@@ -81,7 +81,8 @@ def main():
     from service.personalization.profiles.unified_preference_profile import build_unified_preference_profile
     from service.rag.path_retrieval import retrieve_selected_paths
     from service.rag.path_context_builder import build_path_context
-    from service.rag.path_generator import generate_path_explanation, validate_answer
+    from service.rag.path_generator import validate_answer, build_prompt
+    from service.rag.path_service import PathExplanationService, GenerationUnavailable
     from service.rag.personalization_context import build_personalization_context
     start=perf_counter(); calls=0; passed=0; failures=[]; bundles={}
     # Preflight every fixture before spending any API calls; release DB before generation.
@@ -99,20 +100,25 @@ def main():
     profile=build_unified_preference_profile(args.user) if args.user else None
     personal=build_personalization_context(profile)
     print('Personalization context:',json.dumps(personal['context'],ensure_ascii=False))
+    service=PathExplanationService()
     for name,(bundle,request,retrieval_time) in bundles.items():
         t=perf_counter(); ctx=bundle['context']; labels={n['ref']:n['label'] for n in ctx['nodes']}
         print(f'\n[CASE] {name}')
         for p in ctx['paths']: print(p['ref'], ' -> '.join(labels[n] for n in p['nodes']))
         print('Request:',json.dumps(request,ensure_ascii=False))
         print('Context metrics:',json.dumps(bundle['metrics'],ensure_ascii=False))
-        result=generate_path_explanation(bundle,profile=profile,use_llm=args.live)
-        calls+=result['metrics']['api_calls']
-        print(json.dumps(result,ensure_ascii=False,indent=2))
-        print('Reference coverage:',json.dumps(coverage(bundle,result),ensure_ascii=False))
         try:
-            validate_answer(json.dumps(result['explanation'],ensure_ascii=False),bundle,personal)
-            if args.live and (result['generation_source']!='llm' or result['metrics']['api_calls']!=1): raise ValueError('Live generation failed or fell back')
-            if not args.live and (result['generation_source']!='rule_based' or result['metrics']['api_calls']!=0): raise ValueError('Unexpected offline generation')
+            if args.live:
+                result=service.explain(bundle,profile=profile)
+                calls+=result['metrics']['api_calls']
+                print(json.dumps(result,ensure_ascii=False,indent=2))
+                print('Reference coverage:',json.dumps(coverage(bundle,result),ensure_ascii=False))
+                validate_answer(json.dumps(result['explanation'],ensure_ascii=False),bundle,personal)
+            else:
+                print('Prompt chars:',len(build_prompt(bundle,personal)))
+                print('Offline: context and prompt only; no explanation generated')
+        except GenerationUnavailable as exc:
+            failures.append(name); print(f'[FAIL] {name}: {exc.code}')
         except ValueError as exc:
             failures.append(name); print(f'[FAIL] {name}: {exc}')
         else:

@@ -9,9 +9,9 @@ from time import perf_counter
 import httpx
 from service.rag import path_generator as generator
 from service.rag.config import API_URL, MODEL_NAME, get_api_key
-from service.rag.context_builder import serialize_context
+from service.rag.text_utils import serialize_context
 from service.rag.personalization_context import build_personalization_context
-from service.rag.service import ExplanationCache
+from service.rag.cache import ExplanationCache
 
 
 class GenerationUnavailable(Exception):

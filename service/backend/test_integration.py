@@ -139,36 +139,6 @@ class TestRunner:
             json=payload,
         )
 
-    def explain(
-        self,
-        path,
-        candidate_keys,
-        mode="auto",
-        expected_status=200,
-    ):
-
-        result = self.request(
-            "POST",
-            "/api/explain",
-            expected_status=expected_status,
-            json={
-                "path": path,
-                "candidate_keys": candidate_keys,
-                "mode": mode,
-            },
-        )
-
-        if expected_status == 200:
-
-            calls = result["metrics"]["api_calls"]
-
-            self.reported_llm_calls += calls
-
-            assert calls == 0, (
-                f"Unexpected LLM calls: {calls}"
-            )
-
-        return result
 
     def summary(self, elapsed):
 
@@ -281,50 +251,6 @@ def validate_exploration(result, expected_path):
     return keys
 
 
-def validate_explanations(result, path, expected_keys):
-
-    assert result["path"] == path
-
-    assert result["current_key"] == path[-1]
-
-    assert result["generation_source"] == "rule_based"
-
-    assert result["metrics"]["api_calls"] == 0
-
-    items = result["explanations"]
-
-    assert len(items) == len(expected_keys)
-
-    actual_keys = [
-        item["candidate_key"]
-        for item in items
-    ]
-
-    assert actual_keys == expected_keys
-
-    for item in items:
-
-        text = item["explanation"]
-
-        assert isinstance(text, str)
-        assert text.strip()
-        assert len(text) <= 200
-
-        assert item["generation_source"] == "rule_based"
-
-        assert item["facts"], (
-            "Missing relation facts"
-        )
-
-        assert isinstance(item["evidence"], list)
-
-        for forbidden in ("판본", "ISBN", "isbn"):
-
-            assert forbidden not in text, (
-                f"Internal bibliographic term: {text}"
-            )
-
-    return items
 
 
 # =========================================================
@@ -578,144 +504,14 @@ def test_session_visited(runner):
     runner.explore([MOVIE_KEY], visited_node_keys=[MOVIE_KEY] * 151, expected_status=422)
 
 
-def test_original_explanation(runner):
-
-    path = [MOVIE_KEY]
-
-    result = runner.explain(
-        path,
-        [WORK_KEY],
-    )
-
-    items = validate_explanations(
-        result,
-        path,
-        [WORK_KEY],
-    )
-
-    text = items[0]["explanation"]
-
-    assert "원작" in text
-
-    assert "소설" in text, (
-        "Original type missing from explanation: "
-        f"{text}"
-    )
-
-    assert "채식주의자" in text
-
-    runner.state["original_text"] = text
 
 
-def test_multihop_explanation(runner):
-
-    path = [MOVIE_KEY, AUTHOR_KEY]
-
-    keys = candidate_keys(
-        runner.state["reverse"]
-    )
-
-    result = runner.explain(
-        path,
-        keys,
-    )
-
-    items = validate_explanations(
-        result,
-        path,
-        keys,
-    )
-
-    for item in items:
-
-        text = item["explanation"]
-
-        assert "한강" in text
-
-        assert "채식주의자" in text, (
-            f"Previous relation missing: {text}"
-        )
-
-        assert len(item["facts"]) >= 2, (
-            "Multi-hop explanation lacks path facts"
-        )
-
-    runner.state["multihop_items"] = items
 
 
-def test_work_explanation(runner):
-
-    path = [MOVIE_KEY, WORK_KEY]
-
-    result = runner.explain(
-        path,
-        [BOOK_KEY],
-    )
-
-    items = validate_explanations(
-        result,
-        path,
-        [BOOK_KEY],
-    )
-
-    text = items[0]["explanation"]
-
-    assert "채식주의자" in text
-    assert "원작" in text
-
-    assert "한강 장편소설" not in text, (
-        "Raw book title leaked into explanation"
-    )
-
-    runner.state["work_text"] = text
 
 
-def test_three_hop_explanation(runner):
-
-    path = [
-        MOVIE_KEY,
-        AUTHOR_KEY,
-        BOOK_KEY,
-    ]
-
-    result = runner.explain(
-        path,
-        [WORK_KEY],
-    )
-
-    items = validate_explanations(
-        result,
-        path,
-        [WORK_KEY],
-    )
-
-    runner.state["three_hop_text"] = (
-        items[0]["explanation"]
-    )
 
 
-def test_forced_llm_blocked(runner):
-
-    path = [MOVIE_KEY]
-
-    result = runner.explain(
-        path,
-        [WORK_KEY],
-        mode="llm",
-    )
-
-    items = validate_explanations(
-        result,
-        path,
-        [WORK_KEY],
-    )
-
-    assert result["metrics"]["api_calls"] == 0
-
-    assert (
-        items[0]["explanation"]
-        == runner.state["original_text"]
-    )
 
 
 # =========================================================
@@ -769,21 +565,6 @@ def test_invalid_path(runner):
     )
 
 
-def test_invalid_explanation(runner):
-
-    # Candidate has no direct structured relation.
-    runner.explain(
-        [MOVIE_KEY],
-        [BOOK_KEY],
-        expected_status=422,
-    )
-
-    # Duplicate candidate.
-    runner.explain(
-        [MOVIE_KEY],
-        [WORK_KEY, WORK_KEY],
-        expected_status=422,
-    )
 
 
 def test_unknown_user(runner):
@@ -799,6 +580,10 @@ def test_unknown_user(runner):
 # 8. Main
 # =========================================================
 
+def test_retired_explanation(runner):
+    runner.request("POST", "/api/explain", expected_status=404, json={})
+
+
 def main():
 
     parser = argparse.ArgumentParser()
@@ -808,11 +593,6 @@ def main():
         default=USER_KEY,
     )
 
-    parser.add_argument(
-        "--verbose",
-        action="store_true",
-        help="Print generated explanations.",
-    )
 
     args = parser.parse_args()
 
@@ -833,16 +613,11 @@ def main():
         ("06 Canonical identity", test_canonical),
         ("07 Personalization", test_personalization),
         ("08 Third-hop expansion and exhaustion", test_unlimited_depth),
-        ("09 Original type explanation", test_original_explanation),
-        ("10 Multi-hop explanation", test_multihop_explanation),
-        ("11 Work relation explanation", test_work_explanation),
-        ("12 Three-hop explanation", test_three_hop_explanation),
-        ("13 Forced LLM blocked", test_forced_llm_blocked),
         ("14 Invalid content", test_invalid_content),
         ("15 Invalid exploration path", test_invalid_path),
-        ("16 Invalid explanation request", test_invalid_explanation),
         ("17 Unknown user", test_unknown_user),
         ("18 Session visited and request limits", test_session_visited),
+        ("19 Retired explanation route", test_retired_explanation),
     ]
 
     with httpx.Client(
@@ -874,32 +649,6 @@ def main():
                     )
 
                     break
-
-        print("\n========== EXPLANATION SAMPLES ==========")
-
-        for key in (
-            "original_text",
-            "work_text",
-            "three_hop_text",
-        ):
-
-            if key in runner.state:
-
-                print(f"[{key}]")
-                print(runner.state[key])
-
-        items = runner.state.get(
-            "multihop_items",
-            [],
-        )
-
-        if not args.verbose:
-            items = items[:2]
-
-        for item in items:
-
-            print(f"[{item['candidate_key']}]")
-            print(item["explanation"])
 
         success = runner.summary(
             perf_counter() - started

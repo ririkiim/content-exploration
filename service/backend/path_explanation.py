@@ -10,7 +10,7 @@ from service.common.exploration_policy import MAX_PATH_NODES, MAX_NODE_KEY_LENGT
 from service.rag.path_retrieval import MAX_EDGE_REFS_PER_HOP, retrieve_selected_paths
 from service.rag.path_context_builder import build_path_context
 from service.rag.path_service import GenerationUnavailable
-from service.rag.service import llm_enabled
+from service.rag.config import llm_enabled
 from service.personalization.profiles.unified_preference_profile import build_unified_preference_profile
 
 router = APIRouter(prefix='/api', tags=['path-explanation'])

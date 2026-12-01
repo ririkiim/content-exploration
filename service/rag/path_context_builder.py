@@ -3,7 +3,7 @@ from copy import deepcopy
 from hashlib import sha256
 from time import perf_counter
 from service.common.exploration_policy import MAX_PATH_NODES, MAX_EXPLANATION_PATHS
-from service.rag.context_builder import clean_text, serialize_context
+from service.rag.text_utils import clean_text, serialize_context
 
 VERSION = 'path-context-v2'
 MAX_CONTEXT_CHARS = 24000

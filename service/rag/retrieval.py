@@ -12,15 +12,12 @@ RAG 01: Read-only structured relation evidence retrieval.
 from service.common.display_title import build_display_title
 from collections import defaultdict
 from importlib import import_module
-from time import perf_counter
 
 
 structured = import_module(
     "structured_relations.migration.07_1_structured_candidates"
 )
 
-MAX_HOPS = 3
-MAX_CANDIDATES = 5
 
 MAX_EVIDENCE_PER_EDGE = 3
 MAX_OVERVIEW_CHARS = 600
@@ -47,28 +44,6 @@ def truncate_text(value, max_chars):
     return value[:max_chars].rstrip() + "…"
 
 
-def normalize_keys(conn, keys):
-
-    parsed = [
-        structured.parse(key)
-        for key in keys
-    ]
-
-    entity_ids = {
-        ident
-        for kind, ident in parsed
-        if kind == "entity"
-    }
-
-    roots = structured.canonical(
-        conn,
-        entity_ids,
-    )
-
-    return [
-        f"{kind}:{roots[ident] if kind == 'entity' else ident}"
-        for kind, ident in parsed
-    ]
 
 
 # =========================================================
@@ -482,143 +457,4 @@ def build_relation(
             for role, role_edges
             in sorted(roles.items())
         ],
-    }
-
-
-# =========================================================
-# 6. Main retrieval function
-# =========================================================
-
-def retrieve_explanation_context(
-    conn,
-    path,
-    candidate_keys,
-):
-
-    started = perf_counter()
-
-    if not 1 <= len(path) <= MAX_HOPS + 1:
-
-        raise ValueError(
-            "Invalid exploration path length"
-        )
-
-    if not 1 <= len(candidate_keys) <= MAX_CANDIDATES:
-
-        raise ValueError(
-            "Invalid candidate count"
-        )
-
-    if len(path) >= MAX_HOPS + 1:
-
-        raise ValueError(
-            "Exploration hop limit reached"
-        )
-
-    normalized = normalize_keys(
-        conn,
-        list(path) + list(candidate_keys),
-    )
-
-    path = normalized[:len(path)]
-    candidate_keys = normalized[len(path):]
-
-    if len(set(path)) != len(path):
-
-        raise ValueError(
-            "Repeated node in path"
-        )
-
-    if len(set(candidate_keys)) != len(candidate_keys):
-
-        raise ValueError(
-            "Duplicate candidate nodes"
-        )
-
-    if set(path).intersection(candidate_keys):
-
-        raise ValueError(
-            "Candidate already exists in path"
-        )
-
-    # Retrieve metadata in batches.
-    nodes = load_nodes(
-        conn,
-        path + candidate_keys,
-    )
-
-    # Existing exploration path.
-    path_pairs = list(
-        zip(path, path[1:])
-    )
-
-    # Relations to the selected candidates.
-    candidate_pairs = [
-        (path[-1], key)
-        for key in candidate_keys
-    ]
-
-    all_pairs = (
-        path_pairs + candidate_pairs
-    )
-
-    edges = load_edges(
-        conn,
-        all_pairs,
-    )
-
-    edge_ids = {
-        edge["content_entity_id"]
-        for group in edges.values()
-        for edge in group
-    }
-
-    evidence_map = load_evidence(
-        conn,
-        edge_ids,
-    )
-
-    path_relations = [
-        build_relation(
-            left,
-            right,
-            edges,
-            evidence_map,
-        )
-        for left, right in path_pairs
-    ]
-
-    candidates = [
-        {
-            "candidate_key": key,
-            "relation": build_relation(
-                path[-1],
-                key,
-                edges,
-                evidence_map,
-            ),
-        }
-        for key in candidate_keys
-    ]
-
-    return {
-        "retrieval_version": "structured-rag-v2",
-        "provider_scope": "structured_only",
-        "path": path,
-        "current_key": path[-1],
-        "nodes": nodes,
-        "path_relations": path_relations,
-        "candidates": candidates,
-        "metrics": {
-            "node_count": len(nodes),
-            "physical_edge_count": len(edge_ids),
-            "evidence_count": sum(
-                len(items)
-                for items in evidence_map.values()
-            ),
-            "elapsed_seconds": round(
-                perf_counter() - started,
-                6,
-            ),
-        },
     }

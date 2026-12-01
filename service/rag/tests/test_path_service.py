@@ -8,7 +8,7 @@ import httpx
 from service.rag.path_service import PathExplanationService, GenerationUnavailable
 from service.rag.path_context_builder import build_path_context
 from service.rag.tests.test_path_context_builder import fixture
-from service.rag.service import ExplanationCache
+from service.rag.cache import ExplanationCache
 
 ANSWER={'text':'원작과 작가를 따라가는 탐색입니다.','tags':[],'path_refs':['P1'],'fact_refs':['F1'],'node_refs':['N1','N2'],'preference_refs':[]}
 
