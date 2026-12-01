@@ -1,6 +1,6 @@
 # 구조화 관계 마이그레이션 및 탐색 Provider
 
-기준: 2026-11-29 / `structured-v3`
+기준: 2026-12-01 / `structured-v6`
 
 영화·드라마·도서의 출처 기반 구조화 관계를 통합 DB에 정비하고, 관계 기반 탐색 엔진에서 사용할 양방향 후보 조회 기능을 구현했다. 01–06 단계는 데이터 구축 작업으로 완료되었으며, 서비스에서는 07 Provider를 읽기 전용으로 호출한다.
 
@@ -11,7 +11,7 @@
 | 기존 작업 DB | `backup_20261030` |
 | 팀원 백업을 복원한 통합 DB | `content_exploration_shared_20261128` |
 
-`.env`에는 기존 `DATABASE_URL`과 `LEGACY_DATABASE_NAME`, `INTEGRATED_DATABASE_NAME`을 설정한다. 로컬 DB 이름은 배포 환경에 맞게 변경한다. 기존 DB는 보존했으며, 통합 DB는 팀원의 원격 DB 자체가 아닌 로컬 복원본이다. 따라서 코드 커밋만으로 팀원 DB에 변경 데이터가 반영되지는 않는다. 데이터 공유 시 변경분 또는 갱신된 백업을 별도로 전달하고 검증해야 한다.
+`.env`에는 기존 `DATABASE_URL`과 `LEGACY_DATABASE_NAME`, `INTEGRATED_DATABASE_NAME`을 설정한다. 로컬 DB 이름은 배포 환경에 맞게 변경한다. 마이그레이션 당시 기존 DB를 보존했으며, 통합 DB는 팀원의 원격 DB 자체가 아닌 로컬 복원본이다. 따라서 코드 커밋만으로 팀원 DB에 변경 데이터가 반영되지는 않는다. 데이터 공유 시 변경분 또는 갱신된 백업을 별도로 전달하고 검증해야 한다.
 
 ## 2. 마이그레이션 작업 이력 (완료)
 
@@ -36,7 +36,7 @@
 - `public.content_entity_status_log`: 상태 변경 이력 추가.
 - metadata 근거 중복 방지: `uq_evidence_metadata_ref` 부분 유니크 인덱스 추가. 키는 `(content_entity_id, source_name, source_group, source_ref)`, `NULLS NOT DISTINCT`, 조건은 `evidence_type='metadata'`. 동일 키의 상이한 근거는 충돌 검토 필요.
 
-### 최종 구조화 관계 현황
+### 마이그레이션 완료 당시 구조화 관계 현황
 
 | 콘텐츠 유형 | 관계 | 건수 |
 |---|---|---:|
@@ -66,88 +66,47 @@ AND c.merge_status = 'ACTIVE'
 
 영화: cast, director, screenwriter, original_author, original_story, genre. 드라마: cast, director, screenwriter, original_author, genre. 도서: author, represents_work. 인물 관계는 PERSON, 장르는 GENRE, 원작은 WORK 타입만 허용한다.
 
-대표 ID는 `COALESCE(e.canonical_entity_id, e.entity_id)`로 해석한다. 역방향 조회는 대표 ID와 모든 구성원 ID를 포함한다. 노드 중복 제거, 경로 방문 검사, 개인화에서도 대표 ID를 사용한다. 기존 물리 관계 ID는 근거 추적용으로 보존한다. 현재 canonical 연결은 기존 3건과 신규 7건이다. 연쇄 canonical, 타입 불일치, 존재하지 않는 대표 ID는 허용하지 않는다.
+대표 ID는 `COALESCE(e.canonical_entity_id, e.entity_id)`로 해석한다. 역방향 조회는 대표 ID와 모든 구성원 ID를 포함한다. 노드 중복 제거, 경로 방문 검사, 개인화에서도 대표 ID를 사용한다. 기존 물리 관계 ID는 근거 추적용으로 보존한다. 마이그레이션 완료 당시 canonical 연결은 기존 3건과 신규 7건이다. 연쇄 canonical, 타입 불일치, 존재하지 않는 대표 ID는 허용하지 않는다.
 
 예: 한강 `entity:120`과 구성원 `entity:23966`은 동일 노드로 해석한다. 영화 원작자 관계와 도서 저자 관계를 함께 조회할 수 있다.
 
-## 4. 점수화 (structured-v3)
+## 4. 점수화 및 원작 관계 (structured-v6)
 
-| 역할 | 콘텐츠 → 엔티티 | 엔티티 → 콘텐츠 |
+| 역할 | 정방향 | 역방향 |
 |---|---:|---:|
 | cast | .62 | .65 |
 | director | .78 | .78 |
 | screenwriter | .70 | .70 |
-| original_author | .86 | .86 |
-| original_story | .92 | .92 |
+| original_author / author | .86 | .86 |
+| original_story / represents_work / original_work | .92 | .92 |
 | genre | .38 | .40 |
-| author | .86 | .86 |
-| represents_work | .92 | .92 |
 
-`raw = min(1, base + role_bonus + 0.04 * expandable + 0.04 * cross_media)` (소수점 6자리 반올림).
+raw = min(1, base + role_bonus + .04 × expandable + .04 × cross_media). 배우 순서 보너스는 .18/(1+order/3), 영화 KMDb 우선/TMDb 대체, TV TMDb. 장르 정방향 보너스는 .18 × log((N+1)/(df+1))/log(N+1), N은 해당 매체의 적격 장르 보유 콘텐츠 수. 여러 관계는 최대 점수 사용, 물리 근거는 모두 보존한다. DB score 적재 없음.
 
-- cast: `0.18 / (1 + billing_order / 3)`. 영화는 KMDb 우선, 없으면 TMDb; 드라마는 TMDb. 같은 출처 내 최소 유효 순서 사용. 순서가 없으면 보너스 0. 역방향 출연 작품에도 적용.
-- genre: 정방향에서만 `0.18 * IDF`, `IDF = log((N+1)/(df+1))/log(N+1)`. N은 해당 매체의 적격 장르 관계 보유 콘텐츠 수, df는 해당 장르 콘텐츠 수. 역방향에서는 IDF 미적용.
-- expandable: 방문 노드를 제외한 구조화 이웃 존재 및 hop 여유 여부. cross_media: 직전 콘텐츠 유형과 다른 매체로 연결될 수 있는지(역방향은 후보 콘텐츠 유형 비교). 이전 콘텐츠가 없는 시작 엔티티에는 cross_media 보너스 없음.
-- 동일 후보의 여러 관계 중 최대 점수를 raw로 사용하고 모든 관계 근거를 유지한다. 관계 중복 수에 따른 가산점은 없다.
+- WORK와 활성 도서가 검증된 represents_work로 연결되면 영화↔도서를 가상 original_work 관계로 직접 표시한다. 두 물리 content_entity ID를 보존하며 화면상 1-hop이다. 원작/각색 작품 라벨 사용.
+- 매칭된 WORK는 콘텐츠로 해석한 뒤 중복·방문·개인화·경로 검증을 수행한다. 제목만으로 매칭하지 않는다. 복수 도서 매핑의 모호성은 오류로 처리한다.
+- 미매칭 WORK는 종료 노드이며 최종 후보 최대 1개. represents_work 및 WRITTEN_BY는 독립 탐색 방향으로 노출하지 않는다.
+- 예: 영화 49640 → 도서 86292, 물리 관계 300314 및 301716, 중간 WORK 54793. 역방향도 지원.
 
-점수는 동적 계산하며 DB의 score 컬럼에 적재하지 않는다. 위 가중치는 초기 규칙값이며 다른 Provider 점수와 직접 비교할 수 있는 보정값이 아니다.
-
-## 5. 후보 제한 및 탐색 범위
-
-- 콘텐츠→cast 최대 5명, 그 외 모든 관계 및 역방향 관계별 최대 10개.
-- Provider 전체 기본 limit=30 (허용 1–100). 관계 대표 후보를 우선 확보하고 남은 후보를 raw 점수순으로 채운다. 역방향 genre는 매체별 대표 후보도 우선 고려한다.
-- 복수 관계 후보는 모든 관계 상한에 집계하며 하나라도 초과하면 후보 전체를 제외한다. 근거 삭제는 하지 않는다. 탐욕적 방식으로 최적 조합을 보장하지 않는다.
-- 최대 3-hop. 방문 노드 재선정 금지. 마지막 hop 후보도 반환하되 확장 불가로 표시한다. 구조화 이웃이 없는 후보도 반환한다.
-- 동일 관계 50% 제한은 이 Provider가 아닌 통합 후보/최종 선정 단계에서 적용한다.
-
-## 6. 서비스 호출 방법
+## 5. Provider 호출 및 후보 정책
 
 ```python
 from importlib import import_module
-
-provider = import_module(
-    'structured_relations.migration.07_1_structured_candidates'
-)
-# conn: 통합 DB의 psycopg 연결, row_factory=dict_row 권장
-# 읽기 전용 트랜잭션에서 호출
-stats = provider.genre_stats(conn)  # 서버에서 재사용할 통계 스냅샷
+provider = import_module('structured_relations.migration.07_1_structured_candidates')
 candidates = provider.get_structured_candidates(
-    conn, ['content:49640', 'entity:120'], limit=30, stats=stats
+    conn, ['content:49640'], limit=6, stats=stats,
+    visited_node_keys=visited_node_keys,
 )
 ```
 
-`path`는 시작 노드를 포함한 노드 키 목록이다. `content:<id>`, `entity:<id>`만 지원한다. 통합 엔진은 개념/토픽 경로를 별도로 관리하고 구조화 Provider에 전달할 경로를 설계해야 한다. Provider 자체는 경로의 모든 인접 관계가 실제 연결되었는지 검증하지 않는다.
+`stats`는 genre_stats(conn) 결과를 서버에서 재사용한다(TTL 3600초). dict-row 연결 및 읽기 전용 트랜잭션 사용. 방문 제외는 점수화 전 SQL에 반영한다. 정방향 cast 최대 5, 그 외 역할별 최대 10, 복수 역할 후보는 모든 해당 상한에 집계한다. 관계 대표 우선 확보 후 점수순 충원. 기본 Pool 최대 6, 최종 최대 3은 서비스 계층 담당. raw를 base로 사용하며 다른 Provider와 직접 점수 경쟁하지 않는다.
 
-반환 후보 주요 필드:
+반환: node(key/kind/id/label/세부 유형), from_key, depth, provider, score(raw/calibrated/version/features), relations(role/role_label/direction/edge_refs 등), is_expandable, terminal_reason. 물리 근거 ID는 public.content_entity의 ID이며 원작 가상 관계는 양쪽 ID를 포함한다. 구조화 확장 가능 여부는 전체 맥락 확장 가능 여부와 구별한다.
 
-| 필드 | 의미 |
-|---|---|
-| node.key / kind / id / label | 대표 노드 키, 유형, ID, 이름 |
-| node.entity_type 또는 content_type | 세부 유형 |
-| from_key / depth / provider | 출발 노드, hop, structured |
-| score.raw / calibrated / version | 원점수, 미보정(None), structured-v3 |
-| score.features.primary_role | 최고 관계 점수의 역할 |
-| relations | 역할별 점수, 방향, 상태, billing, IDF, canonical ID, edge_refs |
-| is_expandable / terminal_reason | 구조화 관계 기준 확장 가능 여부 및 종료 사유 |
+Provider 자체는 hop 제한 및 전체 경로 검증을 담당하지 않는다. 기본 limit=6이며 직접 호출 시 1~100을 허용하지만 서비스는 최대 6개만 요청한다. API에서 최대 10-hop, 세션 방문 제외 및 실제 연결 검증을 수행한다. 맥락 Provider는 아직 미통합이다.
 
-`edge_refs`의 `public.content_entity` ID로 `public.content_entity_evidence`를 조회할 수 있다. 상세 근거 본문이나 포스터는 Provider 반환에 포함하지 않는다. 서비스 표시 정보는 `serving_v1.content` 등에서 조회한다.
+## 6. 검증 및 운영
 
-## 7. 검증 및 통합 시 주의 사항
+12/1 구조화 Provider 소스 및 DB 변경 없이 개인화 강도와 다양성 정책을 서비스 계층에 적용했다. 기존 마이그레이션 재실행 불필요. 실제 DB/HTTP 검증: 백엔드 13/13, 관계 상세 및 가상 원작 12/12, 강도별 8/8 및 잘못된 강도 5/5 통과. 단일 로컬 검증이며 전체 부하 테스트가 아니다.
 
-```powershell
-python .\structured_relations\migration\07_2_run_structured.py content:45574 --limit 30
-python .\structured_relations\migration\07_2_run_structured.py entity:120 --limit 30
-python .\structured_relations\migration\07_2_run_structured.py entity:54728 --limit 30
-```
-
-| 실제 DB 테스트 | 적격 후보 → 반환 | Provider 시간 |
-|---|---|---:|
-| content:45574 | 19 → 9 (cast 5) | 944.8ms |
-| entity:120 | 17 → 12 (author 10, original_author 2) | 58.6ms |
-| entity:54728 | 2,059 → 10 | 274.1ms |
-
-개인화 회귀 테스트도 12개 후보 → 최종 5개로 통과했다. 측정값은 단일 로컬 실행이며 부하 테스트가 아니다. 정방향 genre_stats가 809.7ms를 차지한 사례가 있어 서버에서 통계 캐싱 및 데이터 갱신 시 무효화가 필요하다. 관계별 상한은 조회 이후 적용하므로 대규모 역방향 조회량 자체를 줄이지는 않는다.
-
-통합 엔진은 다른 Provider 후보를 합치고 canonical 중복 제거 및 근거 병합, 점수 보정, 통합 후보 최대 15개 선정, 개인화, 최종 최대 5개 선정 순으로 연결한다. `score.base`는 통합 엔진이 제공한다. `is_expandable`은 모든 Provider를 고려해 재판정한다. 구조화 Provider의 terminal_reason을 전체 탐색 종료로 그대로 해석하지 않는다. LLM 보완 및 설명, 전체 경로 검증, 통합 점수 보정은 아직 별도 구현·검증 대상이다.
-
-개인화 연동은 [personalization README](../../personalization/README.md)를 참고한다.
+[개인화 README](../../service/personalization/README.md) · [RAG README](../../service/rag/README.md) · [전체 README](../../README.md)

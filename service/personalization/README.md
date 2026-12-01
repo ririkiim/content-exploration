@@ -1,14 +1,14 @@
 # 관계 기반 탐색 개인화 모듈
 
-기준: 2026-11-29 / `personalization-v2`
+기준: 2026-12-01 / `personalization-v2` + strength-v1
 
-관계 기반 후보 생성은 유지하고, 통합 후보에 사용자 선호를 반영한 재랭킹 및 관계 다양성 기반 최종 선정을 수행한다. 구조화 관계 Provider와 실제 DB 연동 및 회귀 테스트를 완료했다. 개념·토픽·맥락 Provider를 포함한 전체 엔진 연동은 후속 작업이다.
+관계 기반 후보 생성은 유지하고, Provider별 후보에 사용자 선호를 반영한 재랭킹 및 관계 다양성 기반 최종 선정을 수행한다. 구조화 관계 Provider와 실제 DB 연동 및 회귀 테스트를 완료했다. 개념·토픽·맥락 Provider를 포함한 전체 엔진 연동은 후속 작업이다.
 
 ## 1. 파일 구성
 
 | 경로 | 역할 |
 |---|---|
-| `config.py` | 후보 수, hop, 반감기, 개인화 가중치 설정 |
+| `config.py` | 후보 수, 반감기, 개인화 가중치 및 레거시 상수 |
 | `db.py` | 통합 DB 연결 설정, canonical ID 해석 |
 | `storage/user_preference.py` | 사용자 및 초기/저장 선호 관리 |
 | `storage/user_interaction.py` | 행동 기록, 세션, 최신 피드백 조회 |
@@ -17,11 +17,14 @@
 | `profiles/unified_preference_profile.py` | 저장 선호·행동·특성·경로 통합 |
 | `features/preference_feature_mapping.py` | DB 특성 배치 조회 및 행동 신호 일반화 |
 | `ranking/personalized_ranking.py` | 후보 특성 조회 및 재랭킹 |
-| `ranking/candidate_selection.py` | 관계 다양성 기반 최종 선정 |
+| `ranking/candidate_selection.py` | 기본 후보 다양성 선정 |
+| `ranking/strength_selection.py` | 강도별 Pool 및 제약조건 기반 최종 선정 |
 | `sql/` | 기존 사용자 관련 테이블 DDL |
 | `tests/` | 단위 테스트 및 실제 DB 통합 테스트 |
 
 기존 최상위 Python 파일은 호환용 import 경로로 유지한다. 새 코드는 위 하위 패키지 경로 사용을 권장한다. 기존 사용자 테이블 DDL은 변경하지 않았다.
+
+현재 API의 hop 제한은 `service/common/exploration_policy.py`가 담당한다. config.py에 남은 MAX_HOPS=3, MAX_INTEGRATED_CANDIDATES=15, MAX_FINAL_CANDIDATES=5는 과거 상수이며 현재 탐색 API 정책으로 사용하지 않는다. 현재 Provider 상한은 STRUCTURED_POOL_LIMIT=6, PROVIDER_FINAL_LIMIT=3이다.
 
 ## 2. DB 및 행동 기록
 
@@ -62,7 +65,7 @@
 | entity_type | serving_v1.entity | .15 |
 | exploration_style | 관계 역할 매핑 | .20 |
 
-위 값은 행동 특성 신호 생성용이며 최종 재랭킹의 직접 가중치가 아니다. 토픽 confidence는 high=1, medium=.7, low=.4, inferred 근거는 추가 .7 계수를 사용한다. 특성 일반화는 상한을 적용한다(`CONTENT_FEATURE_CAP=.6`, `IMPLICIT_FEATURE_CAP=.3`, `MAX_FEATURE_SCORE=1`). 역할 매핑 예: author/director/screenwriter/original_author→creator, cast→performer, original_story/represents_work→context, genre→theme.
+위 값은 행동 특성 신호 생성용이며 최종 재랭킹의 직접 가중치가 아니다. 토픽 confidence는 high=1, medium=.7, low=.4, inferred 근거는 추가 .7 계수를 사용한다. 특성 일반화는 상한을 적용한다(`CONTENT_FEATURE_CAP=.6`, `IMPLICIT_FEATURE_CAP=.3`, `MAX_FEATURE_SCORE=1`). 역할 매핑 예: author/director/screenwriter/original_author→creator, cast→performer, original_story/represents_work/original_work→context, genre→theme.
 
 후보 특성은 배치 조회하며 개별 후보마다 DB 쿼리를 실행하지 않는다. 후보 entity는 canonical ID여야 한다. concept/topic 노드는 전달된 label을 사용한다. GENRE 엔티티의 매체별 선호 매핑에는 `source_content_type`이 필요하다. 개념/토픽 명칭과 관계 역할의 표준화는 통합 엔진에서 확인해야 한다. era 노드는 현재 후보 특성 로더의 지원 kind에 포함되지 않는다.
 
@@ -75,7 +78,7 @@
 후보의 매칭된 특성 값을 유형별 평균한 후 유형 평균을 다시 평균하여 P를 계산한다. 매칭이 없으면 P=0이다. 직접 대상 관심도가 존재하면 일반화 특성 평균보다 우선한다(직접 암묵적 관심도도 포함). 직접 싫어요는 P=-1이다.
 
 ```text
-base    : 통합 엔진이 보정한 기본 탐색 점수 [0,1]
+base    : Provider 내부 기본 탐색 점수 [0,1] (현재 구조화 raw)
 P       : 사용자 선호 점수 [-1,1]
 alpha   : 0.2 (초기 실험값)
 ranking : base + alpha * P
@@ -93,78 +96,53 @@ final   : max(0, min(1, ranking))
 
 싫어요는 점수 하향 정책이지 절대 제외 조건은 아니다.
 
-## 6. 통합 엔진 연동
+## 6. 개인화 강도 및 다양성 (12/1)
 
-Provider별 독립 후보 생성 → canonical 중복 제거 및 근거 보존 → Provider 내부 기본 점수 설정 → 개인화 재랭킹 → Provider별 최대 3개 선정. 구조화 후보 풀은 최대 6개이며 맥락 후보 풀 상한은 팀원 엔진에서 결정한다. 두 그룹 간 부족 후보 충원은 하지 않는다.
+POST /api/explore의 personalization_level은 strict integer 0~3, 기본 1. 사용자 키가 없으면 실질 강도 0. 0에서도 사용자 키 유효성 검증은 유지하고 프로필·Feature 조회는 생략한다. RAG의 personalize 옵션은 독립적이다.
 
-```python
-from service.personalization.ranking.personalized_ranking import load_candidate_features, rerank_candidates
-from service.personalization.ranking.candidate_selection import select_candidates
+| 강도 | Provider 조회 상한 | 재랭킹 Pool 상한 | 최대 교체 | 최대 조합 |
+|---:|---:|---:|---:|---:|
+| 0 | 6 | 3 | 0 | 1 |
+| 1 | 6 | 4 | 1 | 4 |
+| 2 | 6 | 5 | 2 | 10 |
+| 3 | 6 | 6 | 3 | 20 |
 
-# profile은 요청당 한 번 생성하고 재사용한다.
-# structured_candidates: 검증된 최대 6개, score.base 필수 (0~1)
-features = load_candidate_features(structured_candidates)
-ranked = rerank_candidates(structured_candidates, profile, features)
-final_structured = select_candidates(ranked)
-# 맥락 제공자는 별도 호출하며 pool_limit을 명시한다.
-```
+1. Provider의 다양성 확보 Pool을 한 번 조회한다. 구조화 raw를 base로 사용한다.
+2. 중립 점수로 기존 coverage-first select_candidates를 실행해 기본 후보 B(최대 3)를 고정한다. 나머지는 base 순으로 추가해 3+level까지 확장한다.
+3. 프로필 1회, 필요한 후보 특성 배치 조회 후 ranking=base+.2P 적용.
+4. 기본 후보 수를 유지하는 조합 중 교체 수가 level 이하이고 방향 수가 min(2, 기본 방향 수) 이상이며 WORK 최대 1개인 조합을 비교한다. 교체는 기본 후보 대비 선호 합 개선이 필요하며, ranking 합을 최대화한다. ranking 동점에서는 기본 후보 유지가 우선된다. 양의 강도에서 선호 신호가 있으면 표시 순서도 바뀔 수 있다.
 
-기존 백엔드의 15→5 및 hop 상수는 다음 API 수정 단계까지 호환용으로 남긴다. 기존 API는 새 개인화 함수와 아직 호환되지 않으므로 API 수정 전 실행하지 않는다.
+강도별 기본 후보 일관성은 동일 데이터 및 방문 상태를 전제로 한다. 선호가 없으면 교체하지 않는다. 실제 교체 수가 강도만큼 증가할 필요는 없다. 기본 후보 선정은 coverage-first이며 전체 DB 전역 최적화가 아니다. 역방향 단일 역할은 매체 그룹을 활용한다. 맥락 Provider도 독립적으로 최대 6→3 정책 적용 예정이며 부족 후보를 서로 충원하지 않는다.
 
-입력 후보 예시(형식 설명용, 실제 관계 근거는 Provider 반환값 유지):
+### 응답 진단 지표
 
-```python
-candidate = {
-    'node': {'key': 'content:86292', 'kind': 'content',
-             'id': 86292, 'label': '채식주의자', 'content_type': 'book'},
-    'score': {'base': 0.90, 'features': {'primary_role': 'author'}},
-    'relations': [{'role': 'author'}],
-    'diversity_group': 'author',
-}
-```
+baseline_count, retained_count, replacement_count, direction_count, content_type_count, max_group_share, baseline_retention, mean_base_score. content_type_count는 콘텐츠 후보의 매체 수이므로 엔티티만 반환하면 0이다. 빈 집합의 비율/평균은 null. 추가 DB/LLM/임베딩 호출 없음. 평균 기본 점수는 품질 대리지표이지 정확도나 만족도가 아니다.
 
-`node.key`는 유일해야 하며 entity는 대표 ID를 사용한다. `relations`에는 실제 관계 및 근거를 유지한다. 통합 엔진은 Provider별 관계 유형을 일관된 `diversity_group`으로 지정할 수 있다. 없으면 `score.features.primary_role`을 사용한다. 기본 점수 없이 raw만 전달하면 오류가 발생한다. 통합 테스트에서 raw를 base로 복사한 것은 단일 Provider 테스트용이며 실제 다중 Provider 보정 방식이 아니다.
+## 7. 검증 결과
 
-### 최종 다양성 선정
+| 대상 | 강도 | 교체 | 방향 수 | 매체 수 | 평균 base |
+|---|---:|---:|---:|---:|---:|
+| 영화 49640 | 0 | 0 | 3 | 1 | .940 |
+| 영화 49640 | 1 | 1 | 2 | 1 | .905 |
+| 영화 49640 | 2 | 2 | 2 | 0 | .845 |
+| 영화 49640 | 3 | 2 | 2 | 0 | .845 |
+| 한강 120 | 0 | 0 | 2 | 2 | .900 |
+| 한강 120 | 1 | 1 | 2 | 2 | .887 |
+| 한강 120 | 2 | 2 | 2 | 2 | .873 |
+| 한강 120 | 3 | 2 | 2 | 2 | .873 |
 
-목표 수는 min(3, 후보 수). 관계 그룹별 상한은 max(1, floor(목표 수 * .5))이다. 미대표 그룹을 우선 선정하고, 이후 점수순으로 채운다. 상한 내 후보가 소진되면 제한을 완화하고 적게 대표된 그룹을 우선한다. 후보는 지정된 대표 그룹 하나에 집계한다(Provider의 복수 관계 상한 집계와 다름). `selection.rank`, `selection.share_relaxed`, `selection.group_cap`을 반환한다. 반환 순서는 다양성 선정 순서이며 전체 점수 내림차순과 다를 수 있다.
-
-관계가 한 종류뿐인 경우 매체 다양성을 확보하려면 통합 엔진에서 적절한 그룹 지정 또는 별도 정책이 필요하다. 현재 최종 선정 함수가 매체 다양성을 자동 보장하지는 않는다. 개인화 없이 기본 점수만으로 선정하려면 `select_candidates(candidates, score_field='base')`를 사용한다.
-
-## 7. 테스트 및 결과
+단위 24/24(기존 17+신규 7), 실제 HTTP 8/8, 잘못된 강도 5/5, 기존 회귀 테스트 통과(사용자 보고). 두 사례만으로 최적 강도나 선호 개선의 일반화를 입증하지 않는다. 향후 평균 선호 점수 개선량, 사용자 평가 추가 예정.
 
 ```powershell
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-$OutputEncoding = [System.Text.Encoding]::UTF8
-python -m compileall -q .\service\personalization
-python -m unittest discover -s service/personalization/tests -v
-python -m service.personalization.tests.run_integration_test
+python -X utf8 -m unittest service.personalization.tests.test_strength_selection service.personalization.tests.test_ranking -v
+python -X utf8 -m service.backend.test_strength_http
+python -X utf8 -m service.backend.test_integration
 ```
 
-최종 점수 패치 단위 테스트 13개 통과. 실제 DB 통합 테스트 8개 단계 통과: Cold Start, 초기 선호, 행동 관심도, canonical 저장, 최신 피드백, 시간 감쇠, 재랭킹, 다양성 선정.
+실제 DB 통합 테스트 `python -X utf8 -m service.personalization.tests.run_integration_test`는 전용 테스트 사용자 personalization_test_01의 데이터를 초기화할 수 있으므로 일반 사용자에게 실행하지 않는다. 배포 전 테스트 데이터 정리 필요.
 
-통합 테스트는 전용 사용자 `personalization_test_01`의 선호·행동 데이터를 초기화한다. 현재 로컬 ID는 5이며 DB마다 달라질 수 있다. 실행 전 테스트 코드의 ID와 실제 사용자를 일치시키고 안전 검사를 유지한다. 일반 사용자에게 실행하지 않는다.
+## 8. 후속 작업
 
-이전 15→5 정책의 회귀 테스트 기록: 한강의 적격 관계 17개 → Provider 후보 12개(author 10 / original_author 2) → 최종 5개(도서 3 / 영화 2). 두 관계만으로 5개를 채우기 위해 50% 제한을 완화했다. 직접 싫어요 대상은 .90→.70으로 하락하여 이번 최종 후보에서 제외됐다.
+UI 슬라이더, 행동 기록 연동, 맥락 Provider 특성 매핑, concept/topic 직접 행동 지원 여부, 의미적 다양성 및 약한 간접 피드백 전파는 후속 검토. 현재 DB DDL 변경 없음. 인증·권한 검증은 공개 배포 전 필요.
 
-| 측정 항목 | 최종 실행 |
-|---|---:|
-| 후보 조회 | 59.5ms |
-| 후보 특성 조회 | 124.3ms |
-| 최종 프로필 생성 | 312.1ms |
-| 재랭킹 | 1.271ms |
-| 최종 선정 | 1.706ms |
-| 전체 통합 테스트 | 2.6577s |
-
-단일 탐색 단계 합산 약 0.499초이며 API 전체 지연이나 동시 사용자 부하를 측정한 값은 아니다.
-
-## 8. 후속 통합 작업
-
-- 개념·토픽·맥락 Provider의 점수 보정 및 공통 노드/관계 계약 확정.
-- 모든 Provider를 고려한 확장 가능 여부, 경로 검증 및 중복 제거.
-- Provider별 후보 제한과 다양성 확보, 개념/토픽/시대 특성 및 행동 기록 정책 검토.
-- API 및 UI에서 세션·행동·피드백 연결. 표시 순서는 selection.rank, 실제 점수 비교는 ranking 사용.
-- DB 후보가 부족할 때 LLM 보완은 별도 기능으로 구현(자동 verified 관계 적재 금지).
-- 사용자 평가를 통한 가중치 및 다양성 정책 검증. 현재 .2, 30일 등은 초기 정책값이며 최적값으로 입증되지 않았다.
-
-구조화 관계 구축 및 Provider는 [migration README](../structured_relations/migration/README.md)를 참고한다.
+[구조화 Provider](../../structured_relations/migration/README.md) · [전체 README](../../README.md)
