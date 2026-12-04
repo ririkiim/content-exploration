@@ -1,0 +1,55 @@
+{
+  "run_id": "20261128T012655035422Z",
+  "rule_version": "book-cross-encoder-v1",
+  "selection_version": "book-ce-input-v2",
+  "model_id": "BAAI/bge-reranker-v2-m3",
+  "model_revision": "953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e",
+  "device": "mps",
+  "dtype": "FLOAT32",
+  "max_length": 512,
+  "batch_size": 16,
+  "input_format": "RAW_LABEL_PAIR",
+  "score_method": "BIDIRECTIONAL_MEAN_LOGIT",
+  "candidate_count": 71221,
+  "torch_version": "2.15.0",
+  "transformers_version": "5.22.2",
+  "numpy_version": "2.5.4",
+  "input_artifacts": {
+    "relation_features.csv": "3188620628cc734335c57f4a54f0c3c133d243270a638b1ad2654eedc6b612a9",
+    "cross_encoder_candidates.csv": "64265a534608a7eeeaeb1c29706671e853c9aecb3a3ce325f7d551a6b88f5f7b"
+  },
+  "input_manifest_sha256": "3666d8793c23bc6b4b04f8736de2e38283dcfb7dac8345b88776f6949475f149",
+  "status": "COMPLETE",
+  "selection_counts": {
+    "all_pairs": 577051,
+    "base": 44657,
+    "extra_new_top3": 24811,
+    "extra_union": 26564,
+    "extra_compound": 1071,
+    "extra_co1_mutual10": 1750,
+    "selected": 71221
+  },
+  "scored_pairs": 71221,
+  "total_directional_inputs": 142442,
+  "current_run_inference_seconds": 358.2725888330024,
+  "score_distribution": {
+    "count": 71221,
+    "min": -11.031533241271973,
+    "p10": -3.0131995677948,
+    "p25": -1.0450431108474731,
+    "median": 1.1114485710859299,
+    "mean": 0.9722152220341328,
+    "p75": 3.0701587200164795,
+    "p90": 4.805285215377808,
+    "max": 10.791337013244629
+  },
+  "artifacts": {
+    "run_config.json": "bfefe3a35852f02c4b79e98bec27c6e245339f2004b3a144e0e71c33126c9e0a",
+    "scored_relation_candidates.csv": "38c2973d16d51deb7633de7a1170d0ff68638fdba8a7ef220574b17ebbbd7ec2",
+    "score_summary.json": "c39e0e861a0e874a1fb6a043a703a066dd1e82fd005b348950d07f0da155549e"
+  },
+  "relation_accepted": false,
+  "graph_export_eligible": false,
+  "database_modified": false,
+  "local_checkpoint_created": true
+}

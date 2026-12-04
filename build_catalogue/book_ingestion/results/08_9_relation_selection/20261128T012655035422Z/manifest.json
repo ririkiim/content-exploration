@@ -1,0 +1,52 @@
+{
+  "run_id": "20261128T012655035422Z",
+  "status": "COMPLETE",
+  "rule_version": "book-relation-selection-v1",
+  "policy": {
+    "min_co_works": 2,
+    "min_dice": 0.1,
+    "min_overlap": 0.5,
+    "min_lift": 2.0,
+    "distinct_author_title_required": true,
+    "ce_hard_threshold": null,
+    "weight": 0.6,
+    "policy_validation": "EXPLORATORY_HEURISTIC"
+  },
+  "input_manifest_sha256": "7b3f3abe3d047b69f829f75dc83e32a144c4f00b1fdc70b1707043f94e1831c9",
+  "input_rule_version": "book-cross-encoder-v1",
+  "strong_co_v2_count": 5860,
+  "counts": {
+    "HOLD_LOW_CO_SUPPORT": 61666,
+    "SELECTED_PROVISIONAL": 4551,
+    "HOLD_WEAK_CO_SUPPORT": 3452,
+    "HOLD_LOW_DIVERSITY": 1299,
+    "HOLD_STRUCTURAL_RISK": 209,
+    "HOLD_MAPPING_CANDIDATE": 44
+  },
+  "scope_counts": {
+    "OLD_NEW": {
+      "HOLD_LOW_CO_SUPPORT": 32185,
+      "SELECTED_PROVISIONAL": 2677,
+      "HOLD_WEAK_CO_SUPPORT": 2658,
+      "HOLD_LOW_DIVERSITY": 573,
+      "HOLD_STRUCTURAL_RISK": 68
+    },
+    "NEW_NEW": {
+      "HOLD_LOW_CO_SUPPORT": 29481,
+      "HOLD_WEAK_CO_SUPPORT": 794,
+      "SELECTED_PROVISIONAL": 1874,
+      "HOLD_LOW_DIVERSITY": 726,
+      "HOLD_MAPPING_CANDIDATE": 44,
+      "HOLD_STRUCTURAL_RISK": 141
+    }
+  },
+  "selected_pairs": 4551,
+  "selected_new_nodes": 3557,
+  "artifacts": {
+    "relation_selection.csv": "d92fbabcc78dfbbe698bd63c44591e3b843587fa761b1e5b393f9053c0ad2345",
+    "selected_relations.csv": "efd6472899c2b191f1e424d20b7e7eca2692bfabc7b58042a5059ba6d0f83af9"
+  },
+  "relation_accepted": false,
+  "graph_export_eligible": false,
+  "database_modified": false
+}

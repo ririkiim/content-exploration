@@ -1,0 +1,65 @@
+{
+  "run_id": "20261128T012655035422Z",
+  "status": "COMPLETE",
+  "rule_version": "book-relation-features-v1",
+  "book_population": 19248,
+  "policy": {
+    "min_co_works": 2,
+    "min_dice": 0.1,
+    "min_lift": 2.0,
+    "top_k": 30,
+    "strong_rank": 3
+  },
+  "counts": {
+    "all_pairs": 577051,
+    "mutual": 200469,
+    "mutual_top3": 17171,
+    "has_co_occurrence": 9494,
+    "strong_co_occurrence": 3805,
+    "compound_hint": 1661,
+    "cross_script": 71649,
+    "general_role_candidate": 571038,
+    "ce_eligible": 44657
+  },
+  "scope_counts": {
+    "OLD_NEW": {
+      "all_pairs": 326419,
+      "mutual": 109687,
+      "mutual_top3": 8542,
+      "has_co_occurrence": 6100,
+      "strong_co_occurrence": 1408,
+      "compound_hint": 1268,
+      "cross_script": 56001,
+      "general_role_candidate": 320406,
+      "ce_eligible": 28471
+    },
+    "NEW_NEW": {
+      "all_pairs": 250632,
+      "mutual": 90782,
+      "mutual_top3": 8629,
+      "has_co_occurrence": 3394,
+      "strong_co_occurrence": 2397,
+      "compound_hint": 393,
+      "cross_script": 15648,
+      "general_role_candidate": 250632,
+      "ce_eligible": 16186
+    }
+  },
+  "ce_reason_counts": {
+    "CROSS_SCRIPT_TOP3": 5518,
+    "MUTUAL_TOP3": 17035,
+    "CROSS_SCRIPT_MUTUAL": 20912,
+    "CO_OCCURRENCE": 9313
+  },
+  "input_artifacts": {
+    "manifest.json": "c372c3e4cab4b863782b826546cd48c0d4c31f9ff115c9c49f51664b8075ed08",
+    "nodes.jsonl": "32b3e1b6b4adfbdc8d592bd30bf014bef1b0f4279aa008ee03f574309c8c0d63",
+    "combined_neighbors.npz": "df9b494048a275a520c35d36534b0d25f2841d373ca73bc70df48c6f8312e25e"
+  },
+  "artifacts": {
+    "relation_features.csv": "3188620628cc734335c57f4a54f0c3c133d243270a638b1ad2654eedc6b612a9",
+    "cross_encoder_candidates.csv": "64265a534608a7eeeaeb1c29706671e853c9aecb3a3ce325f7d551a6b88f5f7b"
+  },
+  "relation_accepted": false,
+  "database_modified": false
+}
