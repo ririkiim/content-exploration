@@ -1,0 +1,36 @@
+{
+  "rrf_k": 60,
+  "idf_cap": 0.8,
+  "snapshot": {
+    "edges": 757111,
+    "nodes": 226815,
+    "concepts": 24273,
+    "idf_rows": 70818,
+    "idf_formula": "ln((eligible_media_contents+1)/(df+1))",
+    "snapshot_at": "2026-12-02T11:56:55.28584+00:00",
+    "snapshot_id": "ranking_snapshot_c2241a90_v1",
+    "idf_population": "contents_with_eligible_topic_membership",
+    "validation_passed": true,
+    "content_topic_edges": 23184,
+    "keyword_memberships": 297787,
+    "transaction_snapshot": "43378:43378:",
+    "dictionary_release_id": "c2241a90dba36274",
+    "current_topic_releases": 5973,
+    "active_concept_relations": 30968
+  },
+  "mapping_at": "2026-12-02T12:48:11.417016+00:00",
+  "seed_count": 30,
+  "exact_bonus": 0.05,
+  "record_type": "manifest",
+  "topic_paths": 40,
+  "topic_weight": 0.6,
+  "keyword_weight": 1.0,
+  "max_exact_bonus": 0.1,
+  "topic_thresholds": [
+    -2,
+    -1
+  ],
+  "validation_passed": true,
+  "eligible_book_members": 47048,
+  "eligible_book_representatives": 40812
+}
