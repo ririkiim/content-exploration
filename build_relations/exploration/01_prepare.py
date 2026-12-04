@@ -12,6 +12,118 @@ def save(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2, default=str) + "\n", encoding="utf-8")
 
 
+
+def add_tv_season_context(cid, description):
+    """방영된 다중 시즌 TV의 원천 줄거리 보강. DB 읽기 전용."""
+    import os
+    from datetime import date
+
+    import psycopg
+    from psycopg.rows import dict_row
+
+    with psycopg.connect(
+        os.environ["DATABASE_URL"],
+        row_factory=dict_row,
+    ) as conn:
+        conn.read_only = True
+
+        rows = conn.execute("""
+            SELECT DISTINCT ON (r.tmdb_id)
+                r.tmdb_id,
+                r.raw_tmdb_tv_id,
+                r.fetched_at,
+                r.raw_payload
+            FROM public.content_source_map sm
+            JOIN public.raw_tmdb_tv r
+                ON r.tmdb_id::text = sm.source_id
+            WHERE sm.content_id = %s
+              AND sm.source_name = 'tmdb_tv'
+            ORDER BY
+                r.tmdb_id,
+                r.fetched_at DESC NULLS LAST,
+                r.raw_tmdb_tv_id DESC
+        """, (cid,)).fetchall()
+
+    if len(rows) != 1:
+        return description, {
+            "status": "SOURCE_MAPPING_UNCONFIRMED",
+            "mapping_count": len(rows),
+        }
+
+    row = rows[0]
+    raw = row["raw_payload"]
+
+    regular = []
+
+    for season in raw.get("seasons") or []:
+        number = season.get("season_number")
+        air_date = season.get("air_date")
+
+        if not isinstance(number, int) or number <= 0:
+            continue
+
+        if not air_date:
+            continue
+
+        try:
+            if date.fromisoformat(air_date) > date.today():
+                continue
+        except (ValueError, TypeError):
+            continue
+
+        regular.append(season)
+
+    if len({s["season_number"] for s in regular}) < 2:
+        return description, None
+
+    pieces = [description] if description else []
+    added = []
+
+    for season in sorted(
+        regular,
+        key=lambda s: s["season_number"],
+    ):
+        overview = season.get("overview") or ""
+
+        if not overview.strip():
+            continue
+
+        if any(overview.strip() in p for p in pieces):
+            continue
+
+        number = season["season_number"]
+
+        pieces.append(
+            f"[시즌 {number} 소개]\n" + overview
+        )
+
+        added.append({
+            "season_number": number,
+            "tmdb_season_id": season.get("id"),
+            "air_date": season.get("air_date"),
+            "overview": overview,
+            "source_url": (
+                f"https://www.themoviedb.org/tv/"
+                f"{row['tmdb_id']}/season/{number}"
+            ),
+        })
+
+    audit = {
+        "policy_version": "tmdb-season-overview-v1",
+        "status": "ENRICHED" if added else "NO_NEW_OVERVIEW",
+        "tmdb_id": row["tmdb_id"],
+        "raw_tmdb_tv_id": row["raw_tmdb_tv_id"],
+        "fetched_at": row["fetched_at"],
+        "original_description": description,
+        "regular_season_count": len({
+            s["season_number"] for s in regular
+        }),
+        "added_seasons": added,
+    }
+
+    return "\n\n".join(pieces) if added else description, audit
+
+
 def prepare_one(cid, args):
     context_path = args.context_dir / f"context_{cid}.json"
     bundle = load_catalogue(cid)
@@ -31,6 +143,16 @@ def prepare_one(cid, args):
             "keywords": detail.get("keywords") or [], "genres": detail.get("genres") or [],
             "description_source": detail.get("description_source"),
     }
+    season_audit = None
+
+    if ctype == "tv":
+        base["description"], season_audit = (
+            add_tv_season_context(
+                cid,
+                base.get("description"),
+            )
+        )
+
     source_urls = {s["source_name"]: s.get("source_url") for s in bundle["sources"]}
     inventory["catalogue_sources"] = bundle["sources"]
     link_path = args.output_dir / f"links_{cid}.json"
@@ -70,6 +192,14 @@ def prepare_one(cid, args):
         payload = {**cleaned, "wiki_paragraphs": []}
         audit = {"content_id": cid, "sources": [], "catalogue_sentence_decisions": decisions,
                  "wikipedia_status": wp.get("status", "not_collected")}
+    if ctype == "book":
+        payload["table_of_contents"] = (
+            detail.get("table_of_contents") or ""
+        )
+
+    if season_audit is not None:
+        audit["tmdb_season_enrichment"] = season_audit
+
     audit["identity_decision"] = decision
     audit["wiki_link_status"] = links["status"]
     audit["maintenance_flags"] = links.get("maintenance_flags", [])

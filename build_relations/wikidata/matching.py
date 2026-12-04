@@ -136,7 +136,23 @@ def inspect_candidates(content, qids):
                         normalize(name) for name in names(entity)
                     }
                 ),
+
                 "author_match": bool(expected_authors & author_names),
+
+                "title_names": sorted(set(names(entity))),
+
+                "external_ids": {
+                    "tmdb_movie": [
+                        str(v) for v in claim_values(entity, "P4947")
+                    ],
+                    "tmdb_tv": [
+                        str(v) for v in claim_values(entity, "P4983")
+                    ],
+                    "imdb": [
+                        str(v) for v in claim_values(entity, "P345")
+                    ],
+                },
+
                 "url": f"https://www.wikidata.org/wiki/{qid}",
             })
 

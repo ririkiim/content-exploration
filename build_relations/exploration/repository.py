@@ -17,6 +17,30 @@ def load_catalogue(content_id):
             condition = " AND is_representative=TRUE" if table == "book_edition" else ""
             cur.execute(f"SELECT * FROM {table} WHERE content_id=%s{condition}", (content_id,))
             detail = cur.fetchone()
+            if content["content_type"] == "book" and detail:
+                detail = dict(detail)
+                cur.execute("""
+                    SELECT raw_payload->>'table_of_contents' AS toc
+                    FROM raw_yes24_book
+                    WHERE yes24_product_id = %s
+                      AND raw_payload->>'isbn13' = %s
+                      AND jsonb_typeof(
+                          raw_payload->'table_of_contents'
+                      ) = 'string'
+                      AND NULLIF(
+                          BTRIM(raw_payload->>'table_of_contents'), ''
+                      ) IS NOT NULL
+                    ORDER BY fetched_at DESC NULLS LAST,
+                             raw_yes24_book_id DESC
+                    LIMIT 1
+                """, (
+                    detail.get("yes24_product_id"),
+                    detail.get("isbn13"),
+                ))
+                toc_row = cur.fetchone()
+                detail["table_of_contents"] = (
+                    toc_row["toc"] if toc_row else ""
+                )
             cur.execute("SELECT * FROM content_source_map WHERE content_id=%s", (content_id,))
             sources = cur.fetchall()
             cur.execute("""

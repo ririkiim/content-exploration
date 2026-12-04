@@ -9,23 +9,208 @@ from ..wikidata.client import request_json
 from .identity import normalize
 
 
+MATCH_POLICY_VERSION = "wiki-match-v2"
+
+
+def screen_title_forms(value):
+    """제목과 명시적으로 구분된 부제 표현을 비교한다."""
+
+    raw = str(value or "").strip()
+
+    if not raw:
+        return set()
+
+    forms = {raw}
+
+    # 제목 끝의 괄호 표현 제거
+    core = re.sub(
+        r"\s*[（(][^()（）]*[）)]$",
+        "",
+        raw,
+    ).strip()
+
+    if core:
+        forms.add(core)
+
+    # 공백이 제거되기 전에 부제 분리
+    for item in list(forms):
+
+        parts = re.split(
+            r"\s*[:：]\s*|\s+[-–—]\s+",
+            item,
+            maxsplit=1,
+        )
+
+        if len(parts) > 1 and parts[0].strip():
+            forms.add(parts[0].strip())
+
+    # 마지막에 정규화
+    return {
+        normalized
+        for item in forms
+        if (normalized := normalize(item))
+    }
+
+
+def has_subtitle_match(content, row):
+    """제목의 앞부분이 정확히 일치하는지 확인한다."""
+
+    expected = set()
+
+    for value in (
+        content.get("title"),
+        content.get("original_title"),
+    ):
+        expected.update(screen_title_forms(value))
+
+    actual = set()
+
+    for value in [
+        row.get("title"),
+        *row.get("title_names", []),
+    ]:
+        actual.update(screen_title_forms(value))
+
+    return bool(expected & actual)
+
+
 def select_qid(content, result):
+
+    result["match_policy_version"] = MATCH_POLICY_VERSION
+    result["selection_rule"] = None
+
     qid = result.get("candidate_qid")
+
     if not qid:
         return None
-    rows = [c for c in result.get("candidates", []) if c["qid"] == qid]
-    valid = []
+
+    # 복수 후보 자동 승인 금지
+    if set(result.get("eligible_qids", [])) != {qid}:
+        return None
+
+    rows = [
+        c for c in result.get("candidates", [])
+        if c["qid"] == qid
+    ]
+
+    kind = content["content_type"]
+    method = result.get("method")
+
+    allowed_types = {
+        "movie": {"Q11424"},
+        "tv": {"Q5398426"},
+        "book": {"Q571", "Q7725634", "Q8261"},
+    }
+
     for row in rows:
-        types = {t["qid"] for t in row["types"]}
-        kind = content["content_type"]
-        type_ok = bool(types & ({"Q11424"} if kind == "movie" else {"Q5398426"} if kind == "tv" else {"Q571", "Q7725634", "Q8261"}))
-        title_ok = row.get("title_match")
-        author_ok = row.get("author_match") if kind == "book" else True
-        years = {int(m.group(1)) for v in row.get("publication_dates", []) if (m := re.match(r"\+(\d{4})-", v))}
-        year_ok = kind == "book" or not years or not content.get("release_year") or content["release_year"] in years
-        if type_ok and title_ok and author_ok and year_ok:
-            valid.append(qid)
-    return qid if valid else None
+
+        types = {
+            t["qid"]
+            for t in row.get("types", [])
+        }
+
+        # 작품 유형 검증
+        type_ok = bool(
+            types & allowed_types.get(kind, set())
+        )
+
+        if not type_ok:
+            continue
+
+        title_ok = bool(row.get("title_match"))
+
+        author_ok = (
+            bool(row.get("author_match"))
+            if kind == "book"
+            else True
+        )
+
+        years = {
+            int(m.group(1))
+            for v in row.get("publication_dates", [])
+            if (m := re.match(r"\+(\d{4})-", v))
+        }
+
+        release_year = content.get("release_year")
+
+        year_ok = (
+            kind == "book"
+            or not years
+            or not release_year
+            or release_year in years
+        )
+
+        # TMDb 외부 ID 실제 일치 확인
+        external_id_match = False
+
+        if kind in {"movie", "tv"} and method == "tmdb":
+
+            source = {
+                "movie": "tmdb_movie",
+                "tv": "tmdb_tv",
+            }[kind]
+
+            db_ids = {
+                str(v)
+                for v in content.get(
+                    "sources", {}
+                ).get(source, [])
+            }
+
+            wd_ids = {
+                str(v)
+                for v in row.get(
+                    "external_ids", {}
+                ).get(source, [])
+            }
+
+            external_id_match = (
+                len(db_ids) == 1
+                and db_ids == wd_ids
+            )
+
+            # 실제 ID 불일치 또는 복수 ID는 보류
+            if not external_id_match:
+                continue
+
+        # M1: 기존 엄격한 매칭 규칙
+        if title_ok and author_ok and year_ok:
+
+            result["selection_rule"] = "M1_STRICT"
+
+            return qid
+
+        # M2/M3는 외부 ID가 실제로 일치할 때만 허용
+        if not external_id_match:
+            continue
+
+        # M2: 부제 차이 허용
+        if (
+            not title_ok
+            and year_ok
+            and has_subtitle_match(content, row)
+        ):
+
+            result["selection_rule"] = "M2_SUBTITLE"
+
+            return qid
+
+        # M3: 연도 차이 최대 1년 허용
+        if (
+            title_ok
+            and release_year
+            and years
+            and min(
+                abs(release_year - year)
+                for year in years
+            ) <= 1
+        ):
+
+            result["selection_rule"] = "M3_YEAR_TOLERANCE"
+
+            return qid
+
+    return None
 
 
 def validate_page(content, wd, page):
@@ -90,7 +275,13 @@ def ensure_context(cid, context_dir):
             payload["wikipedia"] = {"status": "match_unconfirmed", "match_status": result["status"], "reason": "단일 작품의 제목·유형·저자·연도를 확인하지 못함"}
         else:
             payload["wikidata"] = collect_wikidata(qid)
-            payload["match"] = {"qid": qid, "method": result["method"], "selection": "code_checked"}
+            payload["match"] = {
+                "qid": qid,
+                "method": result["method"],
+                "selection": "code_checked",
+                "selection_rule": result.get("selection_rule"),
+                "match_policy_version": MATCH_POLICY_VERSION,
+            }
             title = payload["wikidata"].get("kowiki_title")
             page = fetch_wikipedia(title, expected_qid=qid)
             page["selection_method"] = "wikidata_sitelink"
@@ -105,5 +296,18 @@ def ensure_context(cid, context_dir):
     except Exception as error:
         payload["wikipedia"] = {"status": "lookup_failed", "error": f"{type(error).__name__}: {error}"}
     context_dir.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    from uuid import uuid4
+
+    temp_path = path.with_name(
+        f".{path.name}.{uuid4().hex}.tmp"
+    )
+
+    try:
+        temp_path.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        temp_path.replace(path)
+    finally:
+        temp_path.unlink(missing_ok=True)
     return {"status": payload["wikipedia"]["status"], "path": str(path)}
