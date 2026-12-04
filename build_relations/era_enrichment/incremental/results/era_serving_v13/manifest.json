@@ -1,0 +1,46 @@
+{
+    "status": "COMMITTED",
+    "current": {
+        "edges": {
+            "CONTENT_ERA": {
+                "total": 6849,
+                "exported": 4918
+            },
+            "ERA_RELATION": {
+                "total": 309,
+                "exported": 20
+            }
+        },
+        "era_nodes": 288,
+        "setting_filter": 2303
+    },
+    "baseline": {
+        "era_nodes": 236,
+        "content_era": 6330,
+        "era_relation": 243,
+        "content_era_export": 4399,
+        "era_relation_export": 20
+    },
+    "build_id": "era-serving-v13-20261203-01",
+    "incremental": {
+        "tier": "SECONDARY",
+        "nodes": 52,
+        "pairs": 519,
+        "by_media": {
+            "tv": 128,
+            "book": 390,
+            "movie": 1
+        },
+        "traversal": 0,
+        "setting_filter": 0
+    },
+    "verified_at": "2026-12-03T05:16:47.265546+00:00",
+    "policy_version": "era-dictionary-v1.3",
+    "decision_sha256": "23733f8f9b4cdfc23b6121f4e0aa69a3a84c381ed04f9bbed6e41fe98f20655e",
+    "parent_build_id": "era-incremental-v13-20261203-01",
+    "pending_automation": [
+        "POLICY_HASH_STABILIZATION",
+        "RETIRED_RELEASE_RECONCILIATION",
+        "MANIFEST_BASED_GRAPH_VALIDATOR"
+    ]
+}
