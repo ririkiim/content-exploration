@@ -1,0 +1,54 @@
+{
+  "policy_version": "identity-exploration-v1",
+  "hold_labels": [
+    "지도",
+    "문신",
+    "재생",
+    "hearing",
+    "종이",
+    "cold",
+    "경계",
+    "밤",
+    "산",
+    "화성",
+    "감정",
+    "녹음",
+    "기술",
+    "눈싸움",
+    "요요",
+    "구원",
+    "병사",
+    "development",
+    "japanese",
+    "humanity",
+    "football player",
+    "youth",
+    "work",
+    "간첩",
+    "공작원"
+  ],
+  "hold_pairs": [
+    [
+      "civil war",
+      "남북전쟁"
+    ],
+    [
+      "탐구",
+      "investigation"
+    ],
+    [
+      "청소년",
+      "청년"
+    ]
+  ],
+  "additional_allowed_decisions": [
+    "AMBIGUOUS",
+    "BROADER_NARROWER"
+  ],
+  "explicit_allowed_pairs": [
+    [
+      "여성성",
+      "womanhood"
+    ]
+  ]
+}

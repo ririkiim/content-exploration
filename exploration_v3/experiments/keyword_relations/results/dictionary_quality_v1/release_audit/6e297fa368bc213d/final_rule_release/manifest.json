@@ -1,0 +1,23 @@
+{
+  "release_id": "c2241a90dba36274",
+  "parent_release_id": "6e297fa368bc213d",
+  "status": "APPLIED",
+  "mapping_rows": 968,
+  "identity_reduction": 500,
+  "expected_concepts": 24273,
+  "accepted_spacing": 29,
+  "held_spacing": 0,
+  "new_role_changes": 170,
+  "total_role_overrides": 190,
+  "access_policy": {
+    "EXPLICIT_ONLY": 77,
+    "BLOCK": 5
+  },
+  "deferred": [
+    "LLM_TRANSLATION",
+    "GROUP_REEMBEDDING",
+    "NEW_WIKIDATA_COLLECTION",
+    "NUMERIC_EVENT_MERGE",
+    "ADDITIONAL_IDENTITY_DISCOVERY"
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "policy_version": "runtime-exceptions-v1",
+  "parent_release_id": "c2241a90dba36274",
+  "relation_blocks": [
+    {
+      "concept_a": "C_7c810f6851cbc1c6f76b0f8a92352f9b",
+      "concept_b": "C_fdf33888df24995d316b983522cb918f",
+      "label_a": "korean army",
+      "label_b": "한국전쟁",
+      "relation_type": "RELATED_CONCEPT",
+      "direction_mode": "UNDIRECTED",
+      "observed_weight": 0.95,
+      "reason": "MILITARY_ORGANIZATION_EVENT_CONFUSION",
+      "observed_in": "D.P. ranking evaluation"
+    },
+    {
+      "concept_a": "C_37900f00f9abab0105c33e4ec065ad33",
+      "concept_b": "C_8e5773c880503d0a6af633e5909647e6",
+      "label_a": "seoul, south korea",
+      "label_b": "서울대",
+      "relation_type": "RELATED_CONCEPT",
+      "direction_mode": "UNDIRECTED",
+      "observed_weight": 0.7,
+      "reason": "LOCATION_INSTITUTION_CONFUSION",
+      "observed_in": "기생충 ranking evaluation"
+    }
+  ],
+  "role_overrides": [
+    {
+      "concept_id": "C_4d0951486bddc4401190db712d5be062",
+      "label": "미국대학위원회 선정 sat 추천도",
+      "old_role": "TOPIC",
+      "new_role": "GENERIC",
+      "reason": "METADATA_READING_LIST"
+    },
+    {
+      "concept_id": "C_617bae2e1eca77989697c38defbe65a2",
+      "label": "서울대 권장도서 100선",
+      "old_role": "TOPIC",
+      "new_role": "GENERIC",
+      "reason": "METADATA_READING_LIST"
+    },
+    {
+      "concept_id": "C_e6dc4f4c851546d51d06abf7b7ccabee",
+      "label": "최신개정판",
+      "old_role": "TOPIC",
+      "new_role": "GENERIC",
+      "reason": "METADATA_EDITION"
+    }
+  ],
+  "policy_sha256": "f98c59fbcdb080923d1f7ea493ad7c41c218719ec5d48102d99a40c4d3facf3d",
+  "status": "STAGED"
+}
