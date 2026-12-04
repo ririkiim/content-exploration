@@ -3,27 +3,46 @@ services:
     image: pgvector/pgvector:pg18
     environment:
       POSTGRES_USER: "root"
-      POSTGRES_PASSWORD: "root"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}"
       POSTGRES_DB: "content_exploration"
     volumes:
       - content_exploration_postgres_data:/var/lib/postgresql
     ports:
       - "127.0.0.1:5433:5432"
 
-
   pgadmin:
     image: dpage/pgadmin4
     environment:
       PGADMIN_DEFAULT_EMAIL: "admin@admin.com"
-      PGADMIN_DEFAULT_PASSWORD: "root"
+      PGADMIN_DEFAULT_PASSWORD: "${PGADMIN_DEFAULT_PASSWORD:?Set PGADMIN_DEFAULT_PASSWORD}"
     volumes:
       - pgadmin_data:/var/lib/pgadmin
     ports:
-      -  "127.0.0.1:8086:80"
+      - "127.0.0.1:8086:80"
     depends_on:
       - pgdatabase
 
+  neo4j:
+    image: neo4j:5.26-community
+    container_name: content-exploration-neo4j
+    environment:
+      NEO4J_AUTH: "neo4j/${NEO4J_PASSWORD:?Set NEO4J_PASSWORD}"
+      NEO4J_server_memory_heap_initial__size: 1G
+      NEO4J_server_memory_heap_max__size: 1G
+      NEO4J_server_memory_pagecache_size: 1G
+    volumes:
+      - neo4j_data:/data
+    ports:
+      - "127.0.0.1:7474:7474"
+      - "127.0.0.1:7687:7687"
+    cpus: 2
+    mem_limit: 4g
+    restart: "no"
+    stop_grace_period: 60s
 
 volumes:
   content_exploration_postgres_data:
   pgadmin_data:
+  neo4j_data:
+    external: true
+    name: content-exploration-neo4j-data-v1
