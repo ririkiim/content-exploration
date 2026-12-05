@@ -7,6 +7,8 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from build_relations.enrichment_v2.production.content_policy_guard import require_eligible
+
 
 # ============================================================
 # 01. 설정
@@ -129,6 +131,9 @@ base AS (
         ON c.content_id = src.content_id
 
     WHERE c.content_type IN ('movie', 'tv')
+      AND content_policy_v1.is_eligible(
+          c.content_id, 'enrichment'
+      )
 )
 
 SELECT
@@ -204,6 +209,8 @@ def enqueue_content(
     wiki_policy,
     audit_payload,
 ):
+
+    require_eligible(cur, content_id)
 
     cur.execute(
         """

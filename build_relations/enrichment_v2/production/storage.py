@@ -4,6 +4,8 @@ import unicodedata
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
+from build_relations.enrichment_v2.production.content_policy_guard import require_input_eligible
+
 
 # ============================================================
 # 01. 공통 설정
@@ -257,6 +259,8 @@ def get_or_create_job(
     input_id,
     config_id,
 ):
+
+    require_input_eligible(cur, input_id)
 
     cur.execute(
         """

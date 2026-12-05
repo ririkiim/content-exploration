@@ -41,6 +41,8 @@ import os
 
 from run_extraction import CONFIG_HASH
 
+from build_relations.enrichment_v2.production.content_policy_guard import require_eligible, ContentPolicyDenied
+
 LEASE_SECONDS = 1800
 
 RETRY_DELAY_SECONDS = 60
@@ -191,7 +193,10 @@ def claim_job(worker_id, wiki_mode, target="all"):
                       )
                   )
 
-                  AND ({target_filter(target, 'preparation_job.content_id')})
+                  AND content_policy_v1.is_eligible(
+                        preparation_job.content_id, 'enrichment'
+                    )
+                    AND ({target_filter(target, 'preparation_job.content_id')})
                 ORDER BY
                     {target_order(target, 'preparation_job.content_id')}
                     priority,
@@ -324,6 +329,8 @@ def complete_job(job, prepared, config_id):
             current_job = lock_owned_job(
                 cur, job
             )
+
+            require_eligible(cur, cid)
 
             # 준비 작업 중 이미 게시된 작품이면
             # 신규 추출을 중복 등록하지 않음
@@ -667,6 +674,10 @@ def run_worker(args, config_id):
 
         try:
 
+            with connect() as policy_conn:
+                with policy_conn.cursor() as policy_cur:
+                    require_eligible(policy_cur, cid)
+
             prepared = prepare_content(
                 content_id=cid,
 
@@ -697,7 +708,7 @@ def run_worker(args, config_id):
 
             print(str(error))
 
-        except InsufficientSourceError as error:
+        except (InsufficientSourceError, ContentPolicyDenied) as error:
 
             try:
 

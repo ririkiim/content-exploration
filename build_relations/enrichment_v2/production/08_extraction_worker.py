@@ -36,6 +36,8 @@ from run_extraction import (
     CONFIG_HASH,
 )
 
+from build_relations.enrichment_v2.production.content_policy_guard import require_eligible, ContentPolicyDenied
+
 
 LEASE_SECONDS = 1800
 
@@ -114,7 +116,10 @@ def claim_job(worker_id, target="all"):
                       OR ej.next_retry_at <= NOW()
                   )
 
-                  AND ({target_filter(target, 'ci.content_id')})
+                  AND content_policy_v1.is_eligible(
+                        ci.content_id, 'enrichment'
+                    )
+                    AND ({target_filter(target, 'ci.content_id')})
                 ORDER BY
                     {target_order(target, 'ci.content_id')}
                     COALESCE(p.priority, 50),
@@ -284,6 +289,8 @@ def complete_job(job, bundle):
                 )
 
             lock_owned_job(cur, job)
+
+            require_eligible(cur, cid)
 
             # 먼저 실행 상태 SUCCESS 처리
             # 이후 토픽 FK 조건 충족
@@ -494,6 +501,9 @@ def fail_job(
 
                 else "FAILED"
             )
+
+            if isinstance(error, ContentPolicyDenied):
+                job_status = "SKIPPED"
 
             raw_response = result.get(
                 "raw_response"
@@ -814,6 +824,10 @@ def run_worker(args):
 
         try:
 
+            with connect() as policy_conn:
+                with policy_conn.cursor() as policy_cur:
+                    require_eligible(policy_cur, job['content_id'])
+
             bundle = execute_extraction(
                 job
             )
@@ -821,6 +835,10 @@ def run_worker(args):
             result = bundle["result"]
 
             if result["status"] == "SUCCESS":
+
+                with connect() as policy_conn:
+                    with policy_conn.cursor() as policy_cur:
+                        require_eligible(policy_cur, job['content_id'])
 
                 summary = complete_job(
                     job, bundle
@@ -894,6 +912,20 @@ def run_worker(args):
             )
 
             break
+
+        except ContentPolicyDenied as error:
+
+            fail_job(
+                job,
+                error,
+                run_status="FAILED",
+                bundle=bundle,
+                allow_retry=False,
+            )
+
+            stats["POLICY_SKIPPED"] += 1
+            print("POLICY_SKIPPED", str(error))
+            continue
 
         except UncertainExecutionError as error:
 
