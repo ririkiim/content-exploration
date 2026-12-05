@@ -86,7 +86,7 @@ def load_nodes(conn, keys):
                 overview,
                 description_source
 
-            FROM serving_v1.content
+            FROM service_api_v1.content
 
             WHERE content_id = ANY(%s::bigint[])
             """,
@@ -130,7 +130,7 @@ def load_nodes(conn, keys):
                 entity_type,
                 wikidata_qid
 
-            FROM public.entity
+            FROM service_api_v1.structured_entity
 
             WHERE entity_id = ANY(%s::bigint[])
               AND canonical_entity_id IS NULL
@@ -268,25 +268,11 @@ def load_edges(conn, pairs):
                     for edge in group if edge["role"] == "original_story"]
     if original_ids:
         type_rows = conn.execute("""
-            SELECT ev.content_entity_id, k.original_type, ev.evidence_id, k.credit_id
-            FROM public.content_entity_evidence ev
-            JOIN public.kmdb_credit k
-              ON k.credit_id = CASE WHEN ev.source_ref ~ '^kmdb_credit:[0-9]{1,18}$'
-                  THEN split_part(ev.source_ref, ':', 2)::bigint END
-            JOIN public.content_entity ce ON ce.content_entity_id = ev.content_entity_id
-            JOIN public.content_source_map m ON m.content_id = ce.content_id
-              AND m.source_name = 'kmdb_movie' AND m.source_id = k.kmdb_id::text
-            WHERE ev.content_entity_id = ANY(%s::bigint[])
-              AND ev.evidence_type = 'metadata'
-              AND ev.source_name = 'kmdb'
-              AND ev.quote_valid IS DISTINCT FROM FALSE
-              AND k.link_role = 'original_author'
-              AND k.original_parse_status = 'parsed'
-              AND ev.evidence_location->>'content_id' = ce.content_id::text
-              AND ev.evidence_location->>'credit_id' = k.credit_id::text
-              AND ev.evidence_location->>'kmdb_id' = k.kmdb_id::text
-              AND ev.evidence_location->>'original_title' = k.original_title
-        """, (original_ids,)).fetchall()
+            SELECT content_entity_id, original_type,
+                   evidence_id, credit_id
+            FROM service_api_v1.structured_rag_author
+            WHERE content_entity_id=ANY(%s::bigint[])
+            """, (original_ids,)).fetchall()
         types = defaultdict(set)
         type_sources = defaultdict(list)
         for row in type_rows:
@@ -362,7 +348,7 @@ def load_evidence(conn, edge_ids):
                         evidence_id
                 ) AS rn
 
-            FROM public.content_entity_evidence
+            FROM service_api_v1.structured_evidence
 
             WHERE content_entity_id = ANY(%s::bigint[])
 

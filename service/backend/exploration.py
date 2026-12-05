@@ -142,7 +142,7 @@ def validate_path(conn, path):
                 content_id,
                 content_type
 
-            FROM public.content
+            FROM service_api_v1.content_search
 
             WHERE content_id = ANY(%s::bigint[])
               AND merge_status = 'ACTIVE'
@@ -174,7 +174,7 @@ def validate_path(conn, path):
     work_roots = set()
     if root_ids:
         work_roots = {r['entity_id'] for r in conn.execute(
-            "SELECT entity_id FROM public.entity WHERE entity_id=ANY(%s::bigint[]) AND entity_type='WORK'", (sorted(root_ids),)).fetchall()}
+            "SELECT entity_id FROM service_api_v1.structured_entity WHERE entity_id=ANY(%s::bigint[]) AND entity_type='WORK'", (sorted(root_ids),)).fetchall()}
     if any(k == 'entity' and i in work_roots for k,i in normalized[:-1]):
         raise ValueError("WORK is a terminal node")
     pairs = []
@@ -380,7 +380,7 @@ def enrich_candidates(conn, candidates):
             SELECT
                 {FIELDS}
 
-            FROM serving_v1.content s
+            FROM service_api_v1.content s
 
             WHERE s.content_id = ANY(%s::bigint[])
             """,
