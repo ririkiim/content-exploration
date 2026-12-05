@@ -248,6 +248,8 @@ class Plan:
             return None
         return credit
     def check_screen(self, r):
+        if r["link_role"] == "original_author":
+            return self.check_original_author(r) or self.check_parsed_screen_author(r)
         ids = self.screen_ids.get(self.root(r["entity_id"]), {})
         if not ids or any(len(v) > 1 for v in ids.values()):
             return False
@@ -346,6 +348,21 @@ class Plan:
             ):
                 continue
             yield credit, loc, ref
+    def check_parsed_screen_author(self, r):
+        ids = self.screen_ids.get(self.root(r["entity_id"]), {})
+        if not ids or any(len(v) > 1 for v in ids.values()):
+            return False
+        for ev in self.metadata(r, SCREEN):
+            loc = obj(ev["evidence_location"])
+            credit = obj(loc.get("credit"))
+            if (ev["source_name"] != "kmdb" or loc.get("pipeline") != SCREEN
+                or credit.get("source") != "kmdb" or credit.get("role") != "original_author"):
+                continue
+            raw = self.kmdb_credit(r, credit.get("credit_id"), "original_author", parsed=True)
+            if (raw and clean(credit.get("source_content_id")) == clean(raw["kmdb_id"])
+                and clean(raw["person_id"]) and ids.get("kmdb", set()) == {clean(raw["person_id"])}):
+                return True
+        return False
     def check_original_author(self, r):
         root = self.root(r["entity_id"])
         for credit, loc, _ in self.original_evidence(r):

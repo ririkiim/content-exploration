@@ -28,6 +28,10 @@ def retrieve_relation_detail(conn, from_key, to_key, edge_refs):
         original_type = next(iter(types)) if len(types) == 1 else None
         fact = {'content': content, 'entity': entity, 'role': role,
                 'original_type': original_type}
+        if role == 'original_author' and not any(e.get('original_author_support') == 'source_work' for e in group['edges']):
+            description = '스토리 크레딧에 기반한 원작자 후보입니다. 원작 작품은 확인되지 않았습니다.'
+            groups.append({**group, 'original_author_support': 'credit_only', 'role_label': '원작자 후보' if forward else '스토리 크레딧 작품', 'explanation': description, 'short_description': description, 'edge_refs': [{'table': 'public.content_entity', 'id': e['content_entity_id']} for e in group['edges']]})
+            continue
         groups.append({**group, 'role_label': structured.ROLE_LABELS[role][0 if forward else 1],
                        'explanation': describe_fact(fact, nodes),
                        'short_description': describe_short(role, nodes[content], nodes[entity], forward=forward, original_type=original_type),

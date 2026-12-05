@@ -3,7 +3,7 @@ import json
 from service.rag.llm_client import request_model, reject_duplicate_keys, reject_json_constant, ResponseValidationError
 from service.rag.text_utils import serialize_context
 
-PROMPT_VERSION='path-interpretation-v4'
+PROMPT_VERSION='path-interpretation-v5'
 MAX_TEXT=500
 
 def build_prompt(bundle, personal):
@@ -43,6 +43,7 @@ def build_prompt(bundle, personal):
     해석과 취향 발견은 확인된 사실과 구분되도록 가능성의 형태로 표현하라.
 
     [근거 및 안전성]
+    original_author_support가 credit_only인 관계는 스토리 크레딧만 확인된 후보이다. 원작자, 원작 작품, 각색 관계가 확인되었다고 단정하지 마라. 필요한 경우 스토리 크레딧 연결이라고 표현하고 원작 여부는 미확인임을 밝혀라.
     검색된 콘텐츠 정보와 관계를 해석의 근거로 사용하라.
     일반적인 문학적, 사회적, 문화적 지식은 감상 관점과 해석을 확장하는 데 활용할 수 있다.
     자료에서 확인되지 않은 구체적인 사건, 연도, 인물 관계, 작품 내용, 창작 의도를 새로운 사실로 추가하지 마라.

@@ -103,8 +103,31 @@ def genre_stats(conn):
     data=rows(conn, 'WITH edges AS ('+EDGE+" AND ce.link_role='genre') SELECT content_type,root_id,COUNT(DISTINCT content_id) df FROM edges GROUP BY GROUPING SETS ((content_type,root_id),(content_type))", label="genre_stats")
     return {(x['content_type'],x['root_id']):x['df'] for x in data}
 
-def score(role, direction, order=None, idf=0., expandable=False, cross=False):
+ORIGINAL_AUTHOR_PENALTY = .20
+
+def original_author_support(conn, edges):
+    """Only eligible original-author edges supplied by the caller; one batch."""
+    ids = sorted({e['content_entity_id'] for e in edges if e['link_role']=='original_author'})
+    if not ids:
+        return set()
+    data = rows(conn, """SELECT DISTINCT ev.content_entity_id
+        FROM public.content_entity_evidence ev
+        JOIN public.kmdb_credit k ON k.credit_id = CASE
+          WHEN ev.source_ref ~ '^kmdb_credit:[0-9]{1,18}$'
+          THEN split_part(ev.source_ref, ':', 2)::bigint END
+        WHERE ev.content_entity_id=ANY(%s::bigint[])
+          AND ev.evidence_type='metadata' AND ev.source_name='kmdb'
+          AND ev.source_group='original-work-v1'
+          AND ev.quote_valid IS DISTINCT FROM FALSE
+          AND k.link_role='original_author' AND k.original_parse_status='parsed'
+          AND NULLIF(btrim(k.original_title),'') IS NOT NULL
+        """, (ids,), label='original_author_support')
+    return {r['content_entity_id'] for r in data}
+
+def score(role, direction, order=None, idf=0., expandable=False, cross=False, *, conditional_original_author=False):
     base=(BASE if direction=='content_to_entity' else REVERSE)[role]
+    if role=='original_author' and conditional_original_author:
+        base -= ORIGINAL_AUTHOR_PENALTY
     bonus=(.18/(1+order/3) if order is not None else 0) if role=='cast' else (.18*idf if role=='genre' and direction=='content_to_entity' else 0)
     return round(min(1.,base+bonus+.04*expandable+.04*cross),6)
 
@@ -224,6 +247,7 @@ def get_structured_candidates(conn, path, limit=DEFAULT_POOL_LIMIT, stats=None, 
     groups=defaultdict(list)
     for x in edges: groups[x['root_id'] if forward else x['content_id']].append(x)
     orders=billing(conn,edges)
+    supported_authors=original_author_support(conn,edges)
     if forward and stats is None and any(x['link_role']=='genre' for x in edges): stats=genre_stats(conn)
     stats=stats or {}
     if forward:
@@ -245,7 +269,14 @@ def get_structured_candidates(conn, path, limit=DEFAULT_POOL_LIMIT, stats=None, 
             src=next((s for s in preferred if by_source[s]),None); order=min(by_source[src]) if src else None
             n=stats.get((x['content_type'],None),0); df=stats.get((x['content_type'],x['root_id']),0)
             idf=math.log((n+1)/(df+1))/math.log(n+1) if forward and n and role=='genre' else 0.
-            rel.append(dict(role=role,role_label=ROLE_LABELS[role][0 if forward else 1],direction=direction,edge_refs=[{'table':'public.content_entity','id':y['content_entity_id'],'original_entity_id':y['entity_id']} for y in sorted(rr,key=lambda y:y['content_entity_id'])],canonical_entity_id=x['root_id'],fact_status='verified',evidence_status='checked',relation_basis='source_fact',next_hop_eligible=True,billing_source=src,billing_order=order,idf=idf,score=score(role,direction,order,idf,expandable,cross)))
+            conditional = role=='original_author' and not any(y['content_entity_id'] in supported_authors for y in rr)
+            rel.append(dict(role=role,role_label=ROLE_LABELS[role][0 if forward else 1],direction=direction,edge_refs=[{'table':'public.content_entity','id':y['content_entity_id'],'original_entity_id':y['entity_id']} for y in sorted(rr,key=lambda y:y['content_entity_id'])],canonical_entity_id=x['root_id'],fact_status='verified',evidence_status='checked',relation_basis='source_fact',next_hop_eligible=True,billing_source=src,billing_order=order,idf=idf,score=score(role,direction,order,idf,expandable,cross,conditional_original_author=conditional)))
+            if role=='original_author':
+                rel[-1]['original_author_support'] = 'credit_only' if conditional else 'source_work'
+                if conditional:
+                    rel[-1]['role_label'] = '원작자 후보' if forward else '스토리 크레딧 작품'
+                if conditional:
+                    rel[-1]['role_label'] = '원작자 후보' if forward else '원작 기반 후보 작품'
         rel.sort(key=lambda r:(-r['score'],r['role']))
         node=dict(key=f'{"entity" if forward else "content"}:{gid}',kind='entity' if forward else 'content',id=gid,label=x['entity_name'] if forward else x['title'])
         node['entity_type' if forward else 'content_type']=x['entity_type'] if forward else x['content_type']

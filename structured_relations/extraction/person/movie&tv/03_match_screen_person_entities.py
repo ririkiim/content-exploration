@@ -308,7 +308,7 @@ def run(input_path, outdir, cast_limit):
             'billing_order_min': min(order_values) if order_values else None,
             'sources': sorted({r['source'] for r in credits}),
             'evidence': [evidence(r) for r in credits],
-            'fact_status_proposal': 'verified', 'db_insert_ready': True,
+            'fact_status_proposal': 'proposed' if role == 'original_author' else 'verified', 'db_insert_ready': True,
         }
         if role == 'cast':
             casts[cid].append(record)

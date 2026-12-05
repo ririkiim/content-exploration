@@ -5,7 +5,7 @@ from time import perf_counter
 from service.common.exploration_policy import MAX_PATH_NODES, MAX_EXPLANATION_PATHS
 from service.rag.text_utils import clean_text, serialize_context
 
-VERSION = 'path-context-v2'
+VERSION = 'path-context-v3'
 MAX_CONTEXT_CHARS = 24000
 ROLES = {'cast','director','screenwriter','author','original_author','original_story','genre','original_work'}
 
@@ -62,6 +62,8 @@ def build_path_context(result, *, max_chars=MAX_CONTEXT_CHARS):
                 require(role in ROLES and role not in seen_roles and bool(edges), 'Unsupported or duplicate role'); seen_roles.add(role)
                 fref=f'F{len(fr)+1}'; fr[(ref,role)]=fref
                 fact={'ref':fref,'role':role,'evidence_refs':[]}
+                if role == 'original_author':
+                    fact['original_author_support'] = ('source_work' if any(e.get('original_author_support') == 'source_work' for e in edges) else 'credit_only')
                 ids=[]; evidence_refs=set()
                 types={e.get('original_type') for e in edges if e['role']=='original_story'}
                 if len(types)==1 and None not in types and role in ('original_story','original_work'):

@@ -88,6 +88,9 @@ def attach_short_descriptions(conn, candidates):
             if relation['role']=='original_work':
                 relation['short_description'] = describe_virtual(nodes[current],target,virtual_details[target['key']])
                 continue
+            if relation['role']=='original_author' and relation.get('original_author_support')=='credit_only':
+                relation['short_description'] = '스토리 크레딧에 기반한 원작자 후보입니다. 원작 작품은 확인되지 않았습니다.'
+                continue
             original_type = None
             if relation['role']=='original_story':
                 ids = {r['id'] for r in relation['edge_refs']}

@@ -12,9 +12,24 @@ def validate_level(level):
     return level
 
 
+# Initial UI-05 quality floors on the structured provider raw score scale.
+# Genre has a lower base by design; cast requires more than its bare base.
+QUALITY_FLOORS = {'cast': .70, 'director': .78, 'screenwriter': .70,
+                  'original_author': .66, 'original_story': .92, 'original_work': .92,
+                  'author': .86, 'represents_work': .92, 'genre': .46}
+
+
+def passes_quality(candidate):
+    role = candidate['score']['features']['primary_role']
+    floor = QUALITY_FLOORS.get(role)
+    if role == 'genre' and candidate['node'].get('kind') == 'content':
+        floor = .44
+    return floor is None or candidate['score']['base'] >= floor
+
+
 def prepare_pool(candidates, level):
     validate_level(level)
-    neutral = rerank_candidates(candidates, {}, {})
+    neutral = [c for c in rerank_candidates(candidates, {}, {}) if passes_quality(c)]
     for c in neutral:
         c['diversity_group'] = (c.get('diversity_group') or c['score']['features']['primary_role']).strip().lower()
     baseline = select_candidates(neutral, score_field='base')

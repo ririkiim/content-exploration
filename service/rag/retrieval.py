@@ -258,6 +258,12 @@ def load_edges(conn, pairs):
             "relation_basis": "source_fact",
         })
 
+    supported = structured.original_author_support(conn, rows)
+    for group in edges.values():
+        for edge in group:
+            if edge["role"] == "original_author":
+                edge["original_author_support"] = ("source_work" if edge["content_entity_id"] in supported else "credit_only")
+
     original_ids = [edge["content_entity_id"] for group in edges.values()
                     for edge in group if edge["role"] == "original_story"]
     if original_ids:
