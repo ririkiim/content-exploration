@@ -27,7 +27,7 @@ def canonical_map(conn, ids):
     rows = conn.execute("""SELECT e.entity_id, COALESCE(e.canonical_entity_id,e.entity_id) AS root_id,
         r.entity_id AS found_root, r.canonical_entity_id AS root_parent,
         e.entity_type, r.entity_type AS root_type
-        FROM public.entity e LEFT JOIN public.entity r
+        FROM service_api_v1.structured_entity e LEFT JOIN service_api_v1.structured_entity r
         ON r.entity_id=COALESCE(e.canonical_entity_id,e.entity_id)
         WHERE e.entity_id=ANY(%s)""", (ids,)).fetchall()
     result = {}
