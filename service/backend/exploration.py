@@ -7,7 +7,9 @@ import logging
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
-from psycopg import Error
+from psycopg import Error, connect
+from psycopg.rows import dict_row
+from service.personalization.db import database_url
 from psycopg_pool import PoolTimeout
 
 from service.backend.content import FIELDS, clean_image
@@ -476,10 +478,16 @@ def explore(
                     payload.path,
                 )
 
-                external_user_key = validate_user(
-                    conn,
-                    payload.external_user_key,
-                )
+                external_user_key = None
+                if payload.external_user_key is not None:
+                    with connect(
+                        database_url(role="write"),
+                        row_factory=dict_row
+                    ) as user_conn:
+                        external_user_key = validate_user(
+                            user_conn,
+                            payload.external_user_key,
+                        )
 
                 visited = normalize_visited(conn, path, payload.visited_node_keys)
                 candidates = retrieve_candidates(

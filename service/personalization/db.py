@@ -4,20 +4,39 @@ from pathlib import Path
 from dotenv import load_dotenv
 from psycopg.conninfo import make_conninfo, conninfo_to_dict
 
-def database_url(explicit=None):
+def database_url(explicit=None, *, role="read"):
     load_dotenv(Path(__file__).resolve().parents[2] / ".env")
+
+    if role not in ("read", "write"):
+        raise ValueError("Invalid database role")
+
     name = os.getenv("INTEGRATED_DATABASE_NAME")
     if not name:
         raise RuntimeError("INTEGRATED_DATABASE_NAME is required")
-    url = explicit or os.getenv("DATABASE_URL")
+
+    key = f"SERVICE_{role.upper()}_DSN"
+    url = explicit if explicit is not None else os.getenv(key)
+
     if not url:
-        raise RuntimeError("DATABASE_URL is required")
+        raise RuntimeError(f"{key} is required")
+
     params = conninfo_to_dict(url)
-    if explicit and params.get("dbname") != name:
-        raise ValueError("Explicit connection must target INTEGRATED_DATABASE_NAME")
-    overrides = {"dbname": name, "connect_timeout": 8, "options": "-c search_path=public -c statement_timeout=30000"}
+
+    if params.get("user") != f"service_{role}_login":
+        raise ValueError("Unexpected service login")
+
+    if params.get("dbname") != name:
+        raise ValueError("Unexpected service database")
+
+    overrides = {
+        "dbname": name,
+        "connect_timeout": 8,
+        "options": "-c search_path=public -c statement_timeout=30000"
+    }
+
     if params.get("host") == "localhost":
         overrides["host"] = "127.0.0.1"
+
     return make_conninfo(url, **overrides)
 
 def canonical_map(conn, ids):

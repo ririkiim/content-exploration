@@ -28,7 +28,7 @@
 
 ## 2. DB 및 행동 기록
 
-`.env`의 `DATABASE_URL`, `INTEGRATED_DATABASE_NAME`을 사용한다. 현재 로컬 통합 DB는 `content_exploration_shared_20261128`이다. `db.py`는 명시적 연결의 DB 이름이 통합 DB와 일치하는지 검사하고, localhost는 127.0.0.1로 해석한다. 배포 환경의 연결 설정은 별도 검토한다.
+`.env`의 `SERVICE_READ_DSN`, `SERVICE_WRITE_DSN`, `INTEGRATED_DATABASE_NAME`을 사용한다. 현재 통합 DB는 `content_exploration`이다. 콘텐츠 특징 조회와 사용자 데이터 접근 권한을 분리하며 관리자 DSN으로 자동 전환하지 않는다.
 
 | 테이블 | 용도 |
 |---|---|

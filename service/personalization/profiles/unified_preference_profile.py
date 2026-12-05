@@ -247,6 +247,7 @@ def build_unified_preference_profile(
     external_user_key: str,
     *,
     database_url: str | None = None,
+    reader_database_url: str | None = None,
     reference_time: datetime | None = None,
     half_life_days: float = DEFAULT_HALF_LIFE_DAYS,
 ) -> dict[str, Any]:
@@ -310,6 +311,7 @@ def build_unified_preference_profile(
     interaction_profile = build_feature_profile(
         external_user_key=external_user_key,
         database_url=database_url,
+        reader_database_url=reader_database_url,
         reference_time=reference_time,
         half_life_days=half_life_days,
     )

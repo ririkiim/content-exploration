@@ -267,17 +267,17 @@ def save_initial_preferences(
             사용자 선호도 목록
 
         database_url:
-            DB 접속 주소. 생략하면 환경변수 DATABASE_URL 사용
+            DB 접속 주소. 생략하면 환경변수 SERVICE_WRITE_DSN 사용
 
     Returns:
         user_id와 저장된 선호도 개수
     """
 
-    db_url = resolve_database_url(database_url)
+    db_url = resolve_database_url(database_url, role="write")
 
     if not db_url:
         raise RuntimeError(
-            "DATABASE_URL 환경변수가 설정되지 않았습니다."
+            "SERVICE_WRITE_DSN 환경변수가 설정되지 않았습니다."
         )
 
     # DB에 접근하기 전에 모든 입력값 검증
@@ -348,11 +348,11 @@ def get_user_preferences(
     사용자의 전체 선호도를 조회한다.
     """
 
-    db_url = resolve_database_url(database_url)
+    db_url = resolve_database_url(database_url, role="write")
 
     if not db_url:
         raise RuntimeError(
-            "DATABASE_URL 환경변수가 설정되지 않았습니다."
+            "SERVICE_WRITE_DSN 환경변수가 설정되지 않았습니다."
         )
 
     with psycopg.connect(
@@ -405,10 +405,10 @@ def save_implicit_preferences(
     동일한 선호도가 있으면 가중치와 updated_at을 갱신한다.
     """
 
-    db_url = resolve_database_url(database_url)
+    db_url = resolve_database_url(database_url, role="write")
 
     if not db_url:
-        raise ValueError("DATABASE_URL이 설정되지 않았습니다.")
+        raise ValueError("SERVICE_WRITE_DSN이 설정되지 않았습니다.")
 
     normalized_preferences = validate_preferences(preferences)
 

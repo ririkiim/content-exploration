@@ -331,7 +331,7 @@ def record_interaction(
     validated = _validate_event(event)
 
     with psycopg.connect(
-        _database_url(database_url),
+        _database_url(database_url, role="write"),
         row_factory=dict_row,
     ) as conn:
 
@@ -381,7 +381,7 @@ def record_interactions(
     saved_events = []
 
     with psycopg.connect(
-        _database_url(database_url),
+        _database_url(database_url, role="write"),
         row_factory=dict_row,
     ) as conn:
 
@@ -427,7 +427,7 @@ def get_user_interactions(
     limit = _positive_id(limit, "limit")
 
     with psycopg.connect(
-        _database_url(database_url),
+        _database_url(database_url, role="write"),
         row_factory=dict_row,
     ) as conn:
 
@@ -478,7 +478,7 @@ def get_session_interactions(
     session_uuid = _session_uuid(session_id)
 
     with psycopg.connect(
-        _database_url(database_url),
+        _database_url(database_url, role="write"),
         row_factory=dict_row,
     ) as conn:
 
@@ -523,7 +523,7 @@ def get_latest_feedback(
     })
 
     with psycopg.connect(
-        _database_url(database_url),
+        _database_url(database_url, role="write"),
         row_factory=dict_row,
     ) as conn:
 
@@ -578,7 +578,7 @@ def get_user_feedback(
     limit = _positive_id(limit, "limit")
 
     with psycopg.connect(
-        _database_url(database_url),
+        _database_url(database_url, role="write"),
         row_factory=dict_row,
     ) as conn:
 
