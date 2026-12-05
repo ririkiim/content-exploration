@@ -4,7 +4,7 @@ from service.personalization.ranking.personalized_ranking import rerank_candidat
 
 class StrengthTests(unittest.TestCase):
     def setUp(self):
-        self.cs = [{'node':{'key':f'entity:{i}'}, 'score':{'base':.8-i*.02,'features':{'primary_role':r}},'relations':[]} for i,r in enumerate(['cast','director','genre','cast','director','genre'],1)]
+        self.cs = [{'node':{'key':f'entity:{i}'}, 'score':{'base':.96-i*.02,'features':{'primary_role':r}},'relations':[]} for i,r in enumerate(['cast','director','genre','cast','director','genre'],1)]
     def run_level(self, level, profile=None):
         b,p=prepare_pool(self.cs,level)
         return b,p,select_with_strength(b,rerank_candidates(p,profile or {},{}),level)
@@ -23,6 +23,18 @@ class StrengthTests(unittest.TestCase):
             m=selection_metrics(b,o)
             self.assertEqual(m['replacement_count'],level)
             self.assertGreaterEqual(m['direction_count'],2)
+    def test_quality_limited_pool(self):
+        for i, c in enumerate(self.cs, 1):
+            c['score']['base'] = .8-i*.02
+        b, p, o = self.run_level(3)
+        self.assertEqual(
+            {c['node']['key'] for c in p},
+            {'entity:1', 'entity:3', 'entity:4', 'entity:6'}
+        )
+        self.assertLessEqual(
+            selection_metrics(b,o)['replacement_count'], 1
+        )
+
     def test_invalid(self):
         for level in (-1,4,True,1.5,'1'):
             with self.assertRaises(ValueError): prepare_pool(self.cs,level)

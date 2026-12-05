@@ -93,9 +93,18 @@ def load_candidate_features(candidates, *, database_url=None):
                 if ct in ('movie','tv'): f.add(('genre',n['label'],ct))
         elif kind in ('concept','topic'):
             f.add(('keyword' if kind=='concept' else 'topic',n['label'],c.get('source_content_type')))
+        elif kind=='era':
+            pass
         else: raise ValueError('Unsupported node kind')
         for r in c['relations']:
-            style=ROLE_TO_STYLE.get(r.get('role','').lower())
+            role = r.get('role','').lower()
+            style = ROLE_TO_STYLE.get(role) or {
+                'concept': 'theme',
+                'related_concept': 'theme',
+                'related_co_topic': 'theme',
+                'topic': 'theme',
+                'related_topic': 'theme',
+            }.get(role)
             if style: f.add(('exploration_style',style,None))
         result[n['key']]=f
     return result

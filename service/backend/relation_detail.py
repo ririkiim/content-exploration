@@ -1,12 +1,12 @@
 """Read-only link detail API."""
 import logging
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field, StrictInt
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, model_validator
 from typing import Literal
 from psycopg import Error
 from psycopg_pool import PoolTimeout
 from service.common.exploration_policy import MAX_NODE_KEY_LENGTH
-from service.rag.path_retrieval import MAX_EDGE_REFS_PER_HOP, MAX_BIGINT
+from service.rag.path_retrieval import MAX_EDGE_REFS_PER_HOP, MAX_BIGINT, validate_edge_ref
 from service.rag.relation_detail import retrieve_relation_detail
 
 router = APIRouter(prefix='/api', tags=['relations'])
@@ -14,8 +14,13 @@ logger = logging.getLogger(__name__)
 
 class EdgeRef(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    table: Literal['public.content_entity']
-    id: StrictInt = Field(ge=1, le=MAX_BIGINT)
+    table: Literal["public.content_entity", "graph_store_v1.edge"]
+    id: StrictInt | StrictStr
+
+    @model_validator(mode="after")
+    def check_reference(self):
+        validate_edge_ref(self.model_dump())
+        return self
 
 class RelationDetailRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')

@@ -18,12 +18,12 @@ def require(condition, message):
 def build_path_context(result, *, max_chars=MAX_CONTEXT_CHARS):
     started = perf_counter()
     require(type(max_chars) is int and max_chars > 0, 'Invalid context budget')
-    require(result.get('retrieval_version') == 'selected-path-v2' and result.get('provider_scope') == 'structured_only', 'Unsupported retrieval contract')
+    require(result.get('retrieval_version') == 'selected-path-v2' and result.get('provider_scope') in ('structured_only','integrated'), 'Unsupported retrieval contract')
     paths, nodes, relations = result['paths'], result['nodes'], result['relations']
     require(1 <= len(paths) <= MAX_EXPLANATION_PATHS, 'Invalid path count')
     nr, rr, er, fr, pr = {}, {}, {}, {}, {}
     node_registry, relation_registry, evidence_registry, fact_registry, physical_registry = {}, {}, {}, {}, {}
-    context = {'version':VERSION,'provider_scope':'structured_only','paths':[], 'nodes':[], 'relations':[], 'evidence':[]}
+    context = {'version':VERSION,'provider_scope':result['provider_scope'],'paths':[], 'nodes':[], 'relations':[], 'evidence':[]}
     signatures = set()
     for path in paths:
         keys, refs = path['nodes'], path['relation_refs']
@@ -39,7 +39,7 @@ def build_path_context(result, *, max_chars=MAX_CONTEXT_CHARS):
             require(node.get('entity_type') != 'WORK' or i==len(keys)-1, 'WORK is terminal')
             if key in nr: continue
             ref = f'N{len(nr)+1}'; nr[key]=ref; node_registry[ref]=deepcopy(node)
-            require(node.get('key')==key and node.get('kind') in ('content','entity') and isinstance(node.get('label'),str) and bool(node['label'].strip()), 'Invalid node metadata')
+            require(node.get('key')==key and node.get('kind') in ('content','entity','concept','topic','era') and isinstance(node.get('label'),str) and bool(node['label'].strip()), 'Invalid node metadata')
             item = {'ref':ref,'kind':node['kind'],'label':node['label']}
             for field in ('content_type','entity_type'):
                 if node.get(field) is not None: item[field]=node[field]
@@ -59,6 +59,45 @@ def build_path_context(result, *, max_chars=MAX_CONTEXT_CHARS):
             seen_roles=set()
             for group in sorted(groups,key=lambda g:g['role']):
                 role=group['role']; edges=group['edges']
+                if role in (
+                    'assigned_keyword', 'extracted_topic',
+                    'semantic_association', 'approved_temporal_background',
+                    'topic_similarity_candidate',
+                ):
+                    require(result['provider_scope']=='integrated'
+                            and role not in seen_roles and bool(edges),
+                            'Invalid contextual relation')
+                    seen_roles.add(role)
+                    fref=f'F{len(fr)+1}'; fr[(ref,role)]=fref
+                    claims=[]; edge_refs=[]
+                    for edge in edges:
+                        eid=edge['edge_key']
+                        require(edge['relation_basis']==role
+                                and edge['fact_status']=='contextual'
+                                and edge['edge_ref']=={'table':'graph_store_v1.edge','id':eid}
+                                and not edge.get('evidence'), 'Invalid contextual evidence')
+                        require(eid not in physical_registry or
+                                physical_registry[eid]==edge, 'Conflicting edge')
+                        physical_registry[eid]=deepcopy(edge)
+                        edge_refs.append(deepcopy(edge['edge_ref']))
+                        claim={'relation_type':edge['relation_type']}
+                        for field in ('candidate_tier','era_kind','era_label'):
+                            if edge.get(field) is not None:
+                                claim[field]=edge[field]
+                        if edge.get('score') is not None:
+                            claim['source_score']=float(edge['score'])
+                        for field in ('origin','source_rank','confidence','evidence_level'):
+                            value=edge.get('source_signals',{}).get(field)
+                            if value is not None:
+                                claim[field]=value
+                        claims.append(claim)
+                    item['facts'].append({'ref':fref,'role':role,
+                        'fact_status':'contextual','associations':claims,
+                        'evidence_refs':[]})
+                    fact_registry[fref]={'relation_ref':rref,'role':role,
+                        'edge_ids':[r['id'] for r in edge_refs],
+                        'edge_refs':edge_refs,'evidence_refs':[],'work_ids':[]}
+                    continue
                 require(role in ROLES and role not in seen_roles and bool(edges), 'Unsupported or duplicate role'); seen_roles.add(role)
                 fref=f'F{len(fr)+1}'; fr[(ref,role)]=fref
                 fact={'ref':fref,'role':role,'evidence_refs':[]}
