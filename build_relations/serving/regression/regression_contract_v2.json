@@ -1,0 +1,96 @@
+{
+  "book_eligibility": {
+    "primary_key": "content_id",
+    "columns": [
+      "classification",
+      "content_id",
+      "decision_source",
+      "effective_policy_version",
+      "group_type",
+      "is_visible",
+      "original_group_type",
+      "original_is_visible",
+      "original_service_status",
+      "product_excluded",
+      "representative_content_id",
+      "service_status",
+      "serving_eligible",
+      "title"
+    ],
+    "baseline_sha256": "5441fb46a2aac2d0ee809014ab2b63e06f75a8bf2f85a5b8d7fee37cd6b664ff",
+    "rows": 62238,
+    "source": "public.book_service_effective_v3"
+  },
+  "graph_nodes": {
+    "primary_key": "node_key",
+    "columns": [
+      "display_label",
+      "label_fallback_used",
+      "native_id",
+      "node_key",
+      "node_subtype",
+      "node_type",
+      "properties",
+      "source_view"
+    ],
+    "baseline_sha256": "50e37fa7e4f65e43728e0033aca6fa211c2cf79b17a7695693f34fa6045f92a4",
+    "rows": 206175,
+    "source": "serving_v2.node"
+  },
+  "graph_edges": {
+    "primary_key": "edge_key",
+    "columns": [
+      "candidate_tier",
+      "canonical_pair_key",
+      "direction_mode",
+      "edge_group",
+      "edge_key",
+      "evidence_count",
+      "explicit_exploration_eligible",
+      "filter_eligible",
+      "general_semantic_eligible",
+      "graph_export_eligible",
+      "next_hop_eligible",
+      "policy_version",
+      "properties",
+      "rag_eligible",
+      "relation_type",
+      "review_decision",
+      "review_id",
+      "review_policy_version",
+      "score",
+      "semantic_expansion_eligible",
+      "source_key",
+      "target_key",
+      "temporal_traversal_eligible",
+      "topic_candidate_eligible",
+      "traversal_eligible",
+      "usage_scope"
+    ],
+    "baseline_sha256": "85cd1a1de766d834775cb4e77e69012c75ae609156a710ab807a2eb85b1b8870",
+    "rows": 752484,
+    "source": "serving_v2.edge"
+  },
+  "b04_manifest": {
+    "primary_key": "policy_version",
+    "columns": [
+      "input_sha256",
+      "manifest",
+      "policy_version",
+      "snapshot_id"
+    ],
+    "baseline_sha256": "a2bdfd4c0f8f4a933bf55fbbac57264971c18b19aa9f8916ce057e61f2f2a2a7",
+    "rows": 1,
+    "source": "serving_integration_v1.b04_serving_manifest_v1"
+  },
+  "book_v3_manifest": {
+    "primary_key": "policy_version",
+    "columns": [
+      "manifest",
+      "policy_version"
+    ],
+    "baseline_sha256": "8327cb00d3c994233b0c467ce5628aca9fafcebd14de833f92f44a98f9142bfb",
+    "rows": 1,
+    "source": "public.book_service_policy_manifest_v3"
+  }
+}
