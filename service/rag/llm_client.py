@@ -39,10 +39,11 @@ def request_model(
     response = client.post(
         API_URL,
         headers={
-            "x-api-key": api_key,
+            "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
         },
         json={
+            "model": MODEL_NAME,
             "messages": [
                 {
                     "role": "user",

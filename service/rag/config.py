@@ -18,12 +18,12 @@ load_dotenv(PROJECT_ROOT / ".env")
 # API configuration
 # =========================================================
 
-API_URL = (
-    "https://factchat-cloud.mindlogic.ai/v1/gateway/"
-    "chatbots/54857/chat/completions"
-)
+BASE_URL = os.getenv("SOMSOM_BASE_URL", "").strip().rstrip("/")
+API_URL = BASE_URL + "/chat/completions" if BASE_URL else ""
 
-MODEL_NAME = os.getenv("SOMSOM_MODEL_NAME")
+MODEL_NAME = (
+    os.getenv("SOMSOM_LLM_MODEL") or os.getenv("SOMSOM_MODEL_NAME")
+)
 
 API_TIMEOUT_SECONDS = 30.0
 
@@ -36,6 +36,9 @@ def get_api_key():
         raise RuntimeError(
             "SOMSOM_API_KEY is not configured"
         )
+
+    if not API_URL or not MODEL_NAME:
+        raise RuntimeError("SOMSOM endpoint or model is not configured")
 
     return api_key
 
