@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from psycopg import Error
 from psycopg_pool import PoolTimeout
 from service.backend.relation_detail import EdgeRef
+from service.backend.onboarding import resolve_profile_key
 from service.common.exploration_policy import MAX_PATH_NODES, MAX_NODE_KEY_LENGTH
 from service.rag.path_retrieval import MAX_EDGE_REFS_PER_HOP, retrieve_selected_paths
 from service.rag.path_context_builder import build_path_context
@@ -55,8 +56,9 @@ def explain_path(payload: PathExplainRequest, request: Request):
         bundle = build_path_context(retrieval)
         retrieval_elapsed = perf_counter()-started
         profile = None
-        if payload.personalize and payload.external_user_key is not None:
-            profile = build_unified_preference_profile(payload.external_user_key)
+        key = resolve_profile_key(request, payload.external_user_key)
+        if payload.personalize and key is not None:
+            profile = build_unified_preference_profile(key)
         profile_elapsed = perf_counter()-started-retrieval_elapsed
         result = request.app.state.path_explanation_service.explain(bundle, profile=profile)
     except GenerationUnavailable as exc:

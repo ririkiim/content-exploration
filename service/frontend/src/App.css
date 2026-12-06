@@ -1,0 +1,10 @@
+.workspace{max-width:1440px;margin:auto;padding:32px 24px}.workspace-header{margin-bottom:24px}.workspace-header h1{font-size:28px}.workspace-header p{color:var(--muted)}.workspace-body{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start}@media(max-width:760px){.workspace{padding:16px}.workspace-body{grid-template-columns:1fr}}
+.explore-toolbar{display:flex;gap:12px;align-items:center;margin-bottom:16px}.explore-toolbar>section{flex:1;min-width:0}.graph-panel,.entity-detail{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;min-width:0}.graph-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.graph-heading span,.path-bar>span{font-size:13px;color:var(--muted)}.graph-canvas{height:clamp(420px,65vh,800px);width:100%;background:var(--canvas)}.graph-canvas .react-flow__node strong{display:block;overflow-wrap:anywhere}.graph-canvas .react-flow__node small{display:block;color:var(--muted)}.path-bar{margin-top:16px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 16px;display:grid;gap:6px}.path-bar button{padding:4px 8px}@media(max-width:760px){.explore-toolbar{flex-wrap:wrap}.graph-heading{flex-wrap:wrap}}
+
+
+.graph-status{min-height:32px;font-size:13px;color:var(--muted);padding:4px 0 8px}.graph-status button{padding:2px 8px}
+.path-bar button[aria-current=step]{background:#25344c;color:#dbe7ff;font-weight:700}.path-bar>div{line-height:2.2;overflow-wrap:anywhere}.graph-status button{margin-left:6px}
+
+.detail-explore{display:block;width:100%;margin-top:20px;padding:10px 12px;background:#344b70;color:white;border:1px solid #344b70;border-radius:8px}.graph-heading label{font-size:13px;white-space:nowrap;display:flex;align-items:center;gap:5px}
+
+.detail-modal{width:min(560px,calc(100% - 32px));max-height:85dvh;padding:0;border:1px solid var(--border);border-radius:14px;background:var(--surface);color:inherit;overflow:auto}.detail-modal::backdrop{background:#0009}.detail-modal>aside{border:0}.workspace{max-width:none}.detail-explore{background:var(--accent);color:#090a0d;border-color:var(--accent)}

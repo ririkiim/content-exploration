@@ -11,6 +11,7 @@ from psycopg import Error
 from psycopg_pool import PoolTimeout
 
 from service.backend.content import FIELDS, clean_image
+from service.backend.onboarding import resolve_profile_key
 from service.rag.short_description import attach_short_descriptions
 from service.common.work_identity import normalize_work_keys, virtual_pairs
 from service.common.exploration_policy import (MAX_HOPS, MAX_PATH_NODES, MAX_SESSION_NODES, MAX_NODE_KEY_LENGTH)
@@ -478,7 +479,7 @@ def explore(
 
                 external_user_key = validate_user(
                     conn,
-                    payload.external_user_key,
+                    resolve_profile_key(request, payload.external_user_key),
                 )
 
                 visited = normalize_visited(conn, path, payload.visited_node_keys)

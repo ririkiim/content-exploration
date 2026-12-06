@@ -4,7 +4,7 @@ from service.personalization.ranking.personalized_ranking import rerank_candidat
 
 class StrengthTests(unittest.TestCase):
     def setUp(self):
-        self.cs = [{'node':{'key':f'entity:{i}'}, 'score':{'base':.8-i*.02,'features':{'primary_role':r}},'relations':[]} for i,r in enumerate(['cast','director','genre','cast','director','genre'],1)]
+        self.cs = [{'node':{'key':f'entity:{i}'}, 'score':{'base':.94-i*.02,'features':{'primary_role':r}},'relations':[]} for i,r in enumerate(['cast','director','genre','cast','director','genre'],1)]
     def run_level(self, level, profile=None):
         b,p=prepare_pool(self.cs,level)
         return b,p,select_with_strength(b,rerank_candidates(p,profile or {},{}),level)
@@ -40,3 +40,19 @@ class StrengthTests(unittest.TestCase):
         self.cs=self.cs[:1]
         b,p,o=self.run_level(3)
         self.assertEqual(len(o),1)
+
+    def test_quality_gate_no_padding(self):
+        for c in self.cs:
+            c['score']['base'] = .1
+        self.cs[0]['score']['base'] = .72
+        for level in range(4):
+            b,p,o=self.run_level(level)
+            self.assertEqual(len(b),1)
+            self.assertEqual(len(p),1)
+            self.assertEqual(len(o),1)
+        self.cs[0]['score']['base'] = .1
+        self.assertEqual(self.run_level(3)[2],[])
+
+    def test_conditional_original_author_retained(self):
+        self.cs = [{'node':{'key':'entity:1'},'score':{'base':.66,'features':{'primary_role':'original_author'}},'relations':[]}]
+        self.assertEqual(len(self.run_level(0)[2]),1)
