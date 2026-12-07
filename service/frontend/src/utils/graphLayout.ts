@@ -1,5 +1,5 @@
 export const NODE_SIZE = 180
-export const INITIAL_ZOOM = 0.5
+export const INITIAL_ZOOM = 0.6
 export function relationLabel(relations: readonly {role_label:string}[]) {const labels=[...new Set(relations.map(r=>r.role_label.trim()).filter(Boolean))]; if(labels.length>1 && labels.every(x=>x.endsWith(" 작품"))) return labels.map(x=>x.slice(0,-3)).join("·")+" 작품"; return labels.join("·")}
 export interface LayoutCandidate { key: string; provider: string }
 export function initialPositions(candidates: readonly LayoutCandidate[]) {
@@ -9,7 +9,7 @@ export function initialPositions(candidates: readonly LayoutCandidate[]) {
     if (seen.has(candidate.key)) throw new Error('Duplicate candidate key')
     seen.add(candidate.key)
     if (candidate.provider === 'structured') sides.left.push(candidate)
-    else if (candidate.provider === 'context') sides.right.push(candidate)
+    else if ((candidate.provider === 'context' || candidate.provider === 'contextual')) sides.right.push(candidate)
     else throw new Error('Unknown provider')
   }
   return (['left','right'] as const).flatMap(side => sides[side].map((candidate,index)=>{const angle=(index-(sides[side].length-1)/2)*Math.PI/3;return {key:candidate.key,side,x:Math.round((side==='left'?-1:1)*340*Math.cos(angle)),y:Math.round(340*Math.sin(angle))}}))

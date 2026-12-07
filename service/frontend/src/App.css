@@ -8,3 +8,15 @@
 .detail-explore{display:block;width:100%;margin-top:20px;padding:10px 12px;background:#344b70;color:white;border:1px solid #344b70;border-radius:8px}.graph-heading label{font-size:13px;white-space:nowrap;display:flex;align-items:center;gap:5px}
 
 .detail-modal{width:min(560px,calc(100% - 32px));max-height:85dvh;padding:0;border:1px solid var(--border);border-radius:14px;background:var(--surface);color:inherit;overflow:auto}.detail-modal::backdrop{background:#0009}.detail-modal>aside{border:0}.workspace{max-width:none}.detail-explore{background:var(--accent);color:#090a0d;border-color:var(--accent)}
+
+/* Exploration only: reserve remaining viewport for the graph. */
+.workspace-exploring{height:100dvh;display:flex;flex-direction:column;padding:12px 24px;gap:8px;min-height:0}
+.workspace-exploring .workspace-header,.workspace-exploring .explore-toolbar,.workspace-exploring .path-bar{margin:0;flex-shrink:0}
+.workspace-exploring .workspace-header h1{font-size:22px;margin:0}
+.workspace-exploring .workspace-header p{margin:0;font-size:13px}
+.workspace-exploring .workspace-body{flex:1;min-height:0;display:flex;align-items:stretch}
+.workspace-exploring .graph-panel{flex:1;display:flex;flex-direction:column;min-height:0;padding:10px 14px}
+.workspace-exploring .graph-heading h2{margin:0;font-size:18px}
+.workspace-exploring .graph-canvas{flex:1;min-height:0;height:auto}
+.workspace-exploring .path-bar{max-height:24dvh;overflow:auto;padding:8px 12px}
+@media(max-width:760px),(max-height:520px){.workspace-exploring{height:auto;min-height:100dvh;padding:12px}.workspace-exploring .graph-canvas{flex:none;height:clamp(260px,55dvh,600px)}.workspace-exploring .path-bar{max-height:none}}

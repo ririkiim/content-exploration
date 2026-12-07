@@ -13,7 +13,16 @@ ROLES = {'movie': ('cast','director','screenwriter','original_author','original_
 BASE = {'cast': .62,'director': .78,'screenwriter': .70,'original_author': .86,'original_story': .92,'genre': .38,'author': .86,'represents_work': .92}
 REVERSE = dict(BASE, cast=.65, director=.78, genre=.40)
 ELIGIBLE_FILTER = "ce.fact_status='verified' AND ce.evidence_status='checked'\n AND ce.next_hop_eligible AND ce.relation_basis='source_fact' AND c.merge_status='ACTIVE'\n AND ((c.content_type='movie' AND ce.link_role IN ('cast','director','screenwriter','original_author','original_story','genre'))\n OR (c.content_type='tv' AND ce.link_role IN ('cast','director','screenwriter','original_author','genre'))\n OR (c.content_type='book' AND ce.link_role IN ('author','represents_work')))\n AND ((ce.link_role='genre' AND r.entity_type='GENRE') OR (ce.link_role IN ('original_story','represents_work') AND r.entity_type='WORK') OR (ce.link_role IN ('cast','director','screenwriter','original_author','author') AND r.entity_type='PERSON'))"
-EDGE = 'SELECT ce.content_entity_id, ce.content_id, ce.entity_id,\n COALESCE(e.canonical_entity_id,e.entity_id) AS root_id, r.entity_name, r.entity_type,\n c.content_type, c.title, ce.link_role\n FROM public.content_entity ce JOIN public.entity e ON e.entity_id=ce.entity_id\n JOIN public.entity r ON r.entity_id=COALESCE(e.canonical_entity_id,e.entity_id)\n JOIN public.content c ON c.content_id=ce.content_id\n WHERE ' + ELIGIBLE_FILTER
+EDGE = """
+SELECT ce.content_entity_id, ce.content_id, ce.entity_id,
+       ce.root_id, ce.entity_name, ce.entity_type,
+       ce.content_type, ce.title, ce.link_role
+FROM service_api_v1.structured_edge_detail ce
+CROSS JOIN LATERAL (
+    SELECT ce.root_id AS entity_id
+) r
+WHERE TRUE
+"""
 
 def rows(conn, sql, params=(), *, label="query"):
     start = perf_counter()
@@ -26,7 +35,7 @@ def canonical(conn, ids):
     if not ids: return {}
     data=rows(conn, '''SELECT e.entity_id, COALESCE(e.canonical_entity_id,e.entity_id) root_id,
     r.entity_id AS found, r.canonical_entity_id AS parent, e.entity_type, r.entity_type AS root_type
-    FROM public.entity e LEFT JOIN public.entity r ON r.entity_id=COALESCE(e.canonical_entity_id,e.entity_id)
+    FROM service_api_v1.structured_entity e LEFT JOIN service_api_v1.structured_entity r ON r.entity_id=COALESCE(e.canonical_entity_id,e.entity_id)
     WHERE e.entity_id=ANY(%s::bigint[])''',(list(ids),))
     if len(data)!=len(set(ids)) or any(x['found'] is None or x['parent'] is not None or x['entity_type']!=x['root_type'] for x in data):
         raise ValueError('Unknown or invalid canonical entity')
@@ -35,33 +44,46 @@ def canonical(conn, ids):
 def members(conn, roots):
     out=defaultdict(list)
     if roots:
-        for x in rows(conn, '''SELECT entity_id, entity_id root_id FROM public.entity WHERE entity_id=ANY(%s::bigint[])
-        UNION ALL SELECT entity_id,canonical_entity_id FROM public.entity WHERE canonical_entity_id=ANY(%s::bigint[])''',(list(roots),list(roots))): out[x['root_id']].append(x['entity_id'])
+        for x in rows(conn, '''SELECT entity_id, entity_id root_id FROM service_api_v1.structured_entity WHERE entity_id=ANY(%s::bigint[])
+        UNION ALL SELECT entity_id,canonical_entity_id FROM service_api_v1.structured_entity WHERE canonical_entity_id=ANY(%s::bigint[])''',(list(roots),list(roots))): out[x['root_id']].append(x['entity_id'])
     return out
 
 def entity_next_types(conn, root_ids, visited_c):
-    sql = f"""
-    WITH candidate_roots AS (SELECT unnest(%s::bigint[]) AS root_id),
-    candidate_members AS (
-        SELECT cr.root_id, e.entity_id FROM candidate_roots cr
-        JOIN public.entity e ON e.entity_id=cr.root_id
-        UNION ALL
-        SELECT cr.root_id, e.entity_id FROM candidate_roots cr
-        JOIN public.entity e ON e.canonical_entity_id=cr.root_id
-    )
-    SELECT cr.root_id, mt.content_type FROM candidate_roots cr
-    CROSS JOIN (VALUES ('movie'),('tv'),('book')) mt(content_type)
-    WHERE EXISTS (
-        SELECT 1 FROM candidate_members cm
-        JOIN public.content_entity ce ON ce.entity_id=cm.entity_id
-        JOIN public.content c ON c.content_id=ce.content_id
-        JOIN public.entity r ON r.entity_id=cm.root_id
-        WHERE cm.root_id=cr.root_id AND c.content_type=mt.content_type
-        AND NOT (ce.content_id=ANY(%s::bigint[])) AND {ELIGIBLE_FILTER}
-    )"""
+    pairs = [
+        (root, eid)
+        for root, ids in members(conn, root_ids).items()
+        for eid in ids
+    ]
     result = defaultdict(set)
-    for x in rows(conn, sql, (list(root_ids), visited_c), label="entity_next_types"):
-        result[x['root_id']].add(x['content_type'])
+    if not pairs:
+        return result
+
+    rows = conn.execute("""
+        WITH members AS (
+            SELECT * FROM unnest(
+                %s::bigint[], %s::bigint[]
+            ) AS x(root_id, entity_id)
+        )
+        SELECT DISTINCT m.root_id, t.content_type
+        FROM members m
+        CROSS JOIN (VALUES ('movie'),('tv'),('book'))
+            t(content_type)
+        CROSS JOIN LATERAL (
+            SELECT 1
+            FROM service_api_v1.structured_edge_detail ce
+            WHERE ce.entity_id=m.entity_id
+              AND ce.content_type=t.content_type
+              AND NOT (ce.content_id=ANY(%s::bigint[]))
+            LIMIT 1
+        ) hit
+    """, (
+        [x[0] for x in pairs],
+        [x[1] for x in pairs],
+        list(visited_c)
+    )).fetchall()
+
+    for row in rows:
+        result[row["root_id"]].add(row["content_type"])
     return result
 
 
@@ -89,14 +111,17 @@ def content_next_ids(conn, content_ids, visited_e, visited_c=()):
 
 
 def billing(conn, edges):
-    ids=[x['content_entity_id'] for x in edges if x['link_role']=='cast']
-    if not ids: return {}
-    data=rows(conn, '''SELECT content_entity_id,source_name, MIN((evidence_location #>> '{credit,billing_order}')::integer) AS ord
-    FROM public.content_entity_evidence WHERE content_entity_id=ANY(%s::bigint[]) AND evidence_type='metadata'
-    AND source_name IN ('kmdb','tmdb') AND (evidence_location #>> '{credit,billing_order}') ~ '^[0-9]{1,6}$'
-    GROUP BY 1,2''',(ids,), label='cast_billing_order')
-    out=defaultdict(dict)
-    for x in data: out[x['content_entity_id']][x['source_name']]=x['ord']
+    ids = [e["content_entity_id"] for e in edges
+           if e["link_role"] == "cast"]
+    out = defaultdict(dict)
+    if ids:
+        for r in conn.execute("""
+            SELECT content_entity_id, source_name, min(ord) AS ord
+            FROM service_api_v1.structured_billing
+            WHERE content_entity_id=ANY(%s::bigint[])
+            GROUP BY 1,2
+        """, (ids,)):
+            out[r["content_entity_id"]][r["source_name"]] = r["ord"]
     return out
 
 def genre_stats(conn):
@@ -106,23 +131,15 @@ def genre_stats(conn):
 ORIGINAL_AUTHOR_PENALTY = .20
 
 def original_author_support(conn, edges):
-    """Only eligible original-author edges supplied by the caller; one batch."""
-    ids = sorted({e['content_entity_id'] for e in edges if e['link_role']=='original_author'})
+    ids = sorted({e["content_entity_id"] for e in edges
+                  if e["link_role"] == "original_author"})
     if not ids:
         return set()
-    data = rows(conn, """SELECT DISTINCT ev.content_entity_id
-        FROM public.content_entity_evidence ev
-        JOIN public.kmdb_credit k ON k.credit_id = CASE
-          WHEN ev.source_ref ~ '^kmdb_credit:[0-9]{1,18}$'
-          THEN split_part(ev.source_ref, ':', 2)::bigint END
-        WHERE ev.content_entity_id=ANY(%s::bigint[])
-          AND ev.evidence_type='metadata' AND ev.source_name='kmdb'
-          AND ev.source_group='original-work-v1'
-          AND ev.quote_valid IS DISTINCT FROM FALSE
-          AND k.link_role='original_author' AND k.original_parse_status='parsed'
-          AND NULLIF(btrim(k.original_title),'') IS NOT NULL
-        """, (ids,), label='original_author_support')
-    return {r['content_entity_id'] for r in data}
+    return {r["content_entity_id"] for r in conn.execute("""
+        SELECT DISTINCT content_entity_id
+        FROM service_api_v1.structured_author_support
+        WHERE content_entity_id=ANY(%s::bigint[])
+    """, (ids,))}
 
 def score(role, direction, order=None, idf=0., expandable=False, cross=False, *, conditional_original_author=False):
     base=(BASE if direction=='content_to_entity' else REVERSE)[role]
@@ -227,13 +244,13 @@ def get_structured_candidates(conn, path, limit=DEFAULT_POOL_LIMIT, stats=None, 
     visited_e = sorted({i for k, i in parsed + extra if k == 'entity'})
     source_type=None
     if visited_c:
-        cs=rows(conn,"SELECT content_id,content_type FROM public.content WHERE content_id=ANY(%s::bigint[]) AND merge_status='ACTIVE'",(visited_c,))
+        cs=rows(conn,"SELECT content_id,content_type FROM service_api_v1.content_search WHERE content_id=ANY(%s::bigint[]) AND merge_status='ACTIVE'",(visited_c,))
         types={x['content_id']:x['content_type'] for x in cs}
         if len(types)!=len(visited_c): raise ValueError('Unknown or inactive content')
         source_type=types[path_c[-1]] if path_c else None
     if kind not in ('content', 'entity'): return []
     if not forward:
-        kind_rows=rows(conn, 'SELECT entity_type FROM public.entity WHERE entity_id=%s', (ident,))
+        kind_rows=rows(conn, 'SELECT entity_type FROM service_api_v1.structured_entity WHERE entity_id=%s', (ident,))
         if kind_rows[0]['entity_type']=='WORK': return []
     if forward:
         edges=rows(conn,EDGE+" AND ce.content_id=%s AND (ce.link_role='represents_work' OR NOT (r.entity_id=ANY(%s::bigint[])))",(ident,visited_e), label="content_to_entity_edges")

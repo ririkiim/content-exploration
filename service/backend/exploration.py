@@ -7,11 +7,13 @@ import logging
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
-from psycopg import Error
+from psycopg import Error, connect
+from psycopg.rows import dict_row
+from service.personalization.db import database_url
 from psycopg_pool import PoolTimeout
 
-from service.backend.content import FIELDS, clean_image
 from service.backend.onboarding import resolve_profile_key
+from service.backend.content import FIELDS, clean_image
 from service.rag.short_description import attach_short_descriptions
 from service.common.work_identity import normalize_work_keys, virtual_pairs
 from service.common.exploration_policy import (MAX_HOPS, MAX_PATH_NODES, MAX_SESSION_NODES, MAX_NODE_KEY_LENGTH)
@@ -143,7 +145,7 @@ def validate_path(conn, path):
                 content_id,
                 content_type
 
-            FROM public.content
+            FROM service_api_v1.content_search
 
             WHERE content_id = ANY(%s::bigint[])
               AND merge_status = 'ACTIVE'
@@ -175,7 +177,7 @@ def validate_path(conn, path):
     work_roots = set()
     if root_ids:
         work_roots = {r['entity_id'] for r in conn.execute(
-            "SELECT entity_id FROM public.entity WHERE entity_id=ANY(%s::bigint[]) AND entity_type='WORK'", (sorted(root_ids),)).fetchall()}
+            "SELECT entity_id FROM service_api_v1.structured_entity WHERE entity_id=ANY(%s::bigint[]) AND entity_type='WORK'", (sorted(root_ids),)).fetchall()}
     if any(k == 'entity' and i in work_roots for k,i in normalized[:-1]):
         raise ValueError("WORK is a terminal node")
     pairs = []
@@ -381,7 +383,7 @@ def enrich_candidates(conn, candidates):
             SELECT
                 {FIELDS}
 
-            FROM serving_v1.content s
+            FROM service_api_v1.content s
 
             WHERE s.content_id = ANY(%s::bigint[])
             """,
@@ -438,7 +440,7 @@ def enrich_candidates(conn, candidates):
             node["image_source"] = None
             node["has_image"] = False
 
-    return attach_short_descriptions(conn, candidates)
+    return attach_integrated_descriptions(conn, candidates)
 
 
 # =========================================================
@@ -472,18 +474,25 @@ def explore(
                     """
                 )
 
-                path, source_content_type = validate_path(
+                path, source_content_type = validate_integrated_path(
                     conn,
                     payload.path,
                 )
 
-                external_user_key = validate_user(
-                    conn,
-                    resolve_profile_key(request, payload.external_user_key),
-                )
+                external_user_key = None
+                profile_key = resolve_profile_key(request, payload.external_user_key)
+                if profile_key is not None:
+                    with connect(
+                        database_url(role="write"),
+                        row_factory=dict_row
+                    ) as user_conn:
+                        external_user_key = validate_user(
+                            user_conn,
+                            profile_key,
+                        )
 
-                visited = normalize_visited(conn, path, payload.visited_node_keys)
-                candidates = retrieve_candidates(
+                visited = normalize_mixed_visited(conn, path, payload.visited_node_keys)
+                candidates = retrieve_integrated_candidates(
                     conn,
                     path,
                     source_content_type,
@@ -517,7 +526,7 @@ def explore(
 
     try:
 
-        final_candidates, pool_count, metrics = rank_candidates(
+        final_candidates, pool_count, metrics = rank_integrated_candidates(
             candidates, external_user_key, effective_level,
         )
 
@@ -556,7 +565,7 @@ def explore(
     if len(path) >= MAX_PATH_NODES:
         terminal_reason = "hop_limit"
     elif not final_candidates:
-        terminal_reason = "no_structured_candidates"
+        terminal_reason = "no_eligible_candidates"
 
     return ExploreResponse(
         path=path,
@@ -564,7 +573,7 @@ def explore(
         current_depth=len(path) - 1,
         max_hops=MAX_HOPS,
         visited_node_keys=visited,
-        provider_scope="structured_only",
+        provider_scope="integrated",
         personalized=external_user_key is not None and effective_level > 0,
         personalization_level=payload.personalization_level,
         effective_personalization_level=effective_level,
@@ -574,3 +583,127 @@ def explore(
         candidates=final_candidates,
         terminal_reason=terminal_reason,
     )
+
+
+def normalize_mixed_visited(conn, path, visited):
+    from service import contextual_provider as cp
+
+    keys = set(path + visited)
+    regular = sorted(k for k in keys if k.startswith(("content:", "entity:")))
+    other = keys - set(regular)
+
+    normalized = set(normalize_work_keys(conn, structured, regular)) if regular else set()
+
+    for key in normalized:
+        structured.parse(key)
+
+    nodes = cp.load_contextual_nodes(conn, list(other))
+
+    if set(nodes) != other or any(
+        k.partition(":")[0] not in ("concept", "topic", "era")
+        or nodes[k]["node_type"].lower() != k.partition(":")[0]
+        for k in other
+    ):
+        raise ValueError("Invalid visited node")
+
+    keys = normalized | other
+    if len(keys) > MAX_SESSION_NODES:
+        raise ValueError("Session visited node limit exceeded")
+
+    return sorted(keys)
+
+
+def retrieve_integrated_candidates(conn, path, source_content_type, visited):
+    from service import contextual_provider as cp
+
+    if len(path) >= MAX_PATH_NODES:
+        return []
+
+    regular = lambda k: k.startswith(("content:", "entity:"))
+    structured_path = [k for k in path if regular(k)]
+    structured_visited = [k for k in visited if regular(k)]
+
+    sc = retrieve_candidates(
+        conn, structured_path, source_content_type, structured_visited
+    ) if regular(path[-1]) else []
+
+    cc = cp.get_contextual_candidates(
+        conn, path, visited, source_content_type
+    )
+
+    candidates = sc + cc
+    expandable = cp.contextual_expandable_keys(
+        conn, [c["node"]["key"] for c in candidates],
+        set(path) | set(visited)
+    )
+
+    for c in candidates:
+        node = c["node"]
+        key = node["key"]
+        can_expand = c.get("is_expandable", False) or key in expandable
+
+        if not can_expand and c["provider"] == "contextual" and node["kind"] == "content":
+            can_expand = bool(retrieve_candidates(
+                conn, structured_path + [key],
+                node["content_type"], structured_visited
+            ))
+
+        c["depth"] = len(path)
+        c["is_expandable"] = can_expand and node.get("entity_type") != "WORK"
+        c["terminal_reason"] = None if c["is_expandable"] else (
+            c.get("terminal_reason") or "no_eligible_neighbor"
+        )
+
+    return candidates
+
+
+def validate_integrated_path(conn, path):
+    from service.contextual_provider import validate_mixed_path
+    return validate_mixed_path(conn, path, structured, validate_path)
+
+
+def rank_integrated_candidates(candidates, external_user_key, level):
+    pools = {}
+    for provider in ("structured", "contextual"):
+        items = [c for c in candidates if c["provider"] == provider]
+        pools[provider] = prepare_pool(items, level)
+
+    active = [c for _, pool in pools.values() for c in pool]
+    profile, features = {}, {}
+
+    if active and external_user_key is not None and level > 0:
+        profile = build_unified_preference_profile(external_user_key)
+        features = load_candidate_features(active)
+
+    final, baseline_all, metrics = [], [], {}
+    for provider, (baseline, pool) in pools.items():
+        ranked = rerank_candidates(pool, profile, features)
+        selected = select_with_strength(baseline, ranked, level)
+        final.extend(selected)
+        baseline_all.extend(baseline)
+        metrics[provider] = selection_metrics(baseline, selected)
+
+    combined = selection_metrics(baseline_all, final)
+    combined["by_provider"] = metrics
+    return final, len(active), combined
+
+
+def attach_integrated_descriptions(conn, candidates):
+    structured_items = [c for c in candidates if c["provider"] == "structured"]
+    attach_short_descriptions(conn, structured_items)
+
+    descriptions = {
+        "concept": "작품과 연결된 개념 관계입니다.",
+        "topic": "작품에서 추출된 토픽 관계입니다.",
+        "related_concept": "의미적으로 연결된 개념입니다.",
+        "related_co_topic": "공통 소재를 통해 연결된 개념입니다.",
+        "related_topic": "문맥 유사성을 기반으로 선정된 토픽 후보입니다.",
+        "era": "작품의 핵심 시대적 배경으로 확인된 관계입니다.",
+    }
+
+    for c in candidates:
+        if c["provider"] == "contextual":
+            for r in c["relations"]:
+                r["short_description"] = descriptions[r["role"]]
+
+    return candidates

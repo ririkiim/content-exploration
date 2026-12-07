@@ -117,7 +117,7 @@ def load_interaction_events(
     """사용자의 상호작용 이력을 시간순으로 조회한다."""
 
     with psycopg.connect(
-        _database_url(database_url),
+        _database_url(database_url, role="write"),
         row_factory=dict_row,
     ) as conn:
 

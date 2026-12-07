@@ -11,13 +11,37 @@ MAX_EDGE_REFS_PER_HOP = 64
 MAX_BIGINT = 2**63 - 1
 
 
+def validate_edge_ref(ref):
+    if not isinstance(ref, dict) or set(ref) != {"table", "id"}:
+        raise ValueError("Invalid edge reference")
+
+    table, ident = ref["table"], ref["id"]
+
+    if table == "public.content_entity":
+        valid = type(ident) is int and 1 <= ident <= MAX_BIGINT
+    elif table == "graph_store_v1.edge":
+        valid = type(ident) is str and bool(ident.strip()) and len(ident) <= 4096
+    else:
+        valid = False
+
+    if not valid:
+        raise ValueError("Unsupported or invalid edge reference")
+
+    return table, ident
+
+
 def validate_request(request):
     if not isinstance(request, dict) or set(request) != {'root_key', 'paths'}:
         raise ValueError('Expected root_key and paths')
     def key(value):
         if not isinstance(value, str) or len(value) > MAX_NODE_KEY_LENGTH:
             raise ValueError('Invalid node key')
-        legacy.structured.parse(value)
+
+        kind, _, ident = value.partition(":")
+        if kind in ("content", "entity"):
+            legacy.structured.parse(value)
+        elif kind not in ("concept", "topic", "era") or not ident or any(c.isspace() for c in ident):
+            raise ValueError("Invalid contextual node key")
     key(request['root_key'])
     paths = request['paths']
     if not isinstance(paths, list) or not 1 <= len(paths) <= MAX_EXPLANATION_PATHS:
@@ -37,7 +61,15 @@ def validate_request(request):
             key(node)
         if not isinstance(hops, list) or len(hops) != len(nodes)-1:
             raise ValueError('Hop count mismatch')
-        for hop in hops:
+        for a, b, hop in zip(nodes, nodes[1:], hops):
+            structured_pair = all(
+                k.startswith(("content:", "entity:"))
+                for k in (a, b)
+            )
+            expected_table = (
+                "public.content_entity" if structured_pair
+                else "graph_store_v1.edge"
+            )
             if not isinstance(hop, dict) or set(hop) != {'edge_refs'}:
                 raise ValueError('Invalid hop fields')
             refs = hop['edge_refs']
@@ -45,15 +77,15 @@ def validate_request(request):
                 raise ValueError('Invalid edge reference count')
             seen = set()
             for ref in refs:
-                if not isinstance(ref, dict) or set(ref) != {'table', 'id'} or ref['table'] != 'public.content_entity':
-                    raise ValueError('Unsupported edge reference')
-                ident = ref['id']
-                if type(ident) is not int or not 1 <= ident <= MAX_BIGINT or ident in seen:
-                    raise ValueError('Invalid or duplicate edge ID')
-                seen.add(ident)
+                identity = validate_edge_ref(ref)
+                if identity[0] != expected_table:
+                    raise ValueError("Reference type does not match hop endpoints")
+                if identity in seen:
+                    raise ValueError("Duplicate edge reference")
+                seen.add(identity)
 
 
-def retrieve_selected_paths(conn, request):
+def retrieve_structured_paths(conn, request):
     started = perf_counter()
     validate_request(request)
     raw_keys = list(dict.fromkeys([request['root_key']] + [k for p in request['paths'] for k in p['nodes']]))
@@ -129,3 +161,75 @@ def retrieve_selected_paths(conn, request):
         refs = [relation_keys[(a,b,tuple(sorted(r['id'] for r in h['edge_refs'])))] for a,b,h in zip(p['nodes'],p['nodes'][1:],p['hops'])]
         output_paths.append({'path_id':p['path_id'],'nodes':p['nodes'],'relation_refs':refs})
     return {'retrieval_version':'selected-path-v2','provider_scope':'structured_only','root_key':root,'paths':output_paths,'nodes':nodes,'relations':relations,'metrics':{'node_count':len(nodes),'physical_edge_count':len(edge_ids),'evidence_count':sum(map(len,evidence.values())),'relation_count':len(relations),'elapsed_seconds':round(perf_counter()-started,6)}}
+
+
+def retrieve_selected_paths(conn, request):
+    from service.rag.contextual_retrieval import load_selected_contextual_edges
+
+    validate_request(request)
+    structured = lambda k: k.startswith(("content:", "entity:"))
+    raw = list(dict.fromkeys([request["root_key"]] +
+        [k for p in request["paths"] for k in p["nodes"]]))
+
+    if all(map(structured, raw)):
+        if any(r["table"] != "public.content_entity"
+               for p in request["paths"] for h in p["hops"] for r in h["edge_refs"]):
+            raise ValueError("Invalid structured reference")
+        return retrieve_structured_paths(conn, request)
+
+    started = perf_counter()
+    keys = [k for k in raw if structured(k)]
+    mapping = dict(zip(keys, normalize_work_keys(conn, legacy.structured, keys)))
+    mapping.update({k:k for k in raw if not structured(k)})
+    nodes = legacy.load_nodes(conn, list(set(mapping[k] for k in keys)))
+    for row in conn.execute("""
+        SELECT * FROM service_api_v1.node
+        WHERE node_key COLLATE "C" = ANY(%s::text[])
+    """, ([k for k in raw if not structured(k)],)):
+        k = row["node_key"]
+        nodes[k] = {"key":k, "kind":k.split(":")[0],
+                    "label":row["display_label"], "id":row["native_id"]}
+
+    if set(nodes) != set(mapping.values()):
+        raise ValueError("Unknown or inactive node")
+
+    root = mapping[request["root_key"]]
+    relations, paths, physical, evidence = {}, [], set(), set()
+
+    for path in request["paths"]:
+        ks = [mapping[k] for k in path["nodes"]]
+        if ks[0] != root or len(set(ks)) != len(ks):
+            raise ValueError("Root mismatch or repeated canonical node")
+        if any(nodes[k].get("entity_type")=="WORK" for k in ks[:-1]):
+            raise ValueError("WORK is terminal")
+
+        refs = []
+        for a,b,hop in zip(ks,ks[1:],path["hops"]):
+            ids = [validate_edge_ref(r) for r in hop["edge_refs"]]
+            if structured(a) and structured(b):
+                if any(t!="public.content_entity" for t,i in ids):
+                    raise ValueError("Invalid structured reference")
+                part = retrieve_structured_paths(conn, {"root_key":a,
+                    "paths":[{"path_id":"hop","nodes":[a,b],"hops":[hop]}]})
+                rel = next(iter(part["relations"].values()))
+                evidence.update(ev["evidence_id"] for g in rel["relations"]
+                                for e in g["edges"] for ev in e.get("evidence",[]))
+            else:
+                if any(t!="graph_store_v1.edge" for t,i in ids):
+                    raise ValueError("Invalid contextual reference")
+                groups = {}
+                for e in load_selected_contextual_edges(conn,a,b,[i for t,i in ids]):
+                    groups.setdefault(e["relation_basis"],[]).append(e)
+                rel = {"from_key":a,"to_key":b,"direction":"contextual",
+                       "relations":[{"role":r,"edges":es} for r,es in sorted(groups.items())]}
+            ref = f"R{len(relations)+1}"
+            relations[ref] = rel
+            refs.append(ref)
+            physical.update(ids)
+        paths.append({"path_id":path["path_id"],"nodes":ks,"relation_refs":refs})
+
+    return {"retrieval_version":"selected-path-v2","provider_scope":"integrated",
+            "root_key":root,"nodes":nodes,"relations":relations,"paths":paths,
+            "metrics":{"node_count":len(nodes),"physical_edge_count":len(physical),
+                       "evidence_count":len(evidence),"relation_count":len(relations),
+                       "elapsed_seconds":round(perf_counter()-started,6)}}

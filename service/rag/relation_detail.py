@@ -20,6 +20,21 @@ def retrieve_relation_detail(conn, from_key, to_key, edge_refs):
     groups = []
     for group in relation['relations']:
         role = group['role']
+        contextual = {
+            'assigned_keyword': ('키워드', '작품에 부여된 키워드 연결입니다.'),
+            'extracted_topic': ('주제', '작품에서 추출된 주제 연결입니다.'),
+            'semantic_association': ('의미적 연관성', '의미적으로 연관된 개념 또는 주제입니다.'),
+            'topic_similarity_candidate': ('유사 토픽', '의미적 유사성에 기반한 탐색 후보입니다.'),
+            'approved_temporal_background': ('시대적 배경', '등록된 시대적 배경 연결입니다.'),
+        }
+        if role in contextual:
+            label, description = contextual[role]
+            groups.append({**group, 'role_label': label,
+                           'explanation': description,
+                           'short_description': description,
+                           'edge_refs': [e['edge_ref'] for e in group['edges']]})
+            continue
+
         if role == 'original_work':
             description = describe_virtual(nodes[left],nodes[right],group['edges'])
             groups.append({**group,'role_label':'원작' if relation['direction']=='movie_to_book' else '각색 작품','explanation':description,'short_description':description,'edge_refs':[{'table':'public.content_entity','id':e['content_entity_id']} for e in group['edges']]})

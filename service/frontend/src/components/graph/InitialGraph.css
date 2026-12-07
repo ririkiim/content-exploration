@@ -3,3 +3,8 @@
 .circle-node{position:relative}.node-info{position:absolute;right:0;top:0;width:48px;height:48px;border-radius:50%;border:2px solid #8295af;background:white;color:#344b70;font-size:28px;font-weight:700;padding:0;display:grid;place-items:center;line-height:1}.node-info:focus-visible{outline:3px solid #344b70;outline-offset:3px}
 
 .circle-node{--node-color:#a4aab6;color:var(--node-color);border-color:var(--node-color);background:color-mix(in srgb,var(--node-color) 12%,#090a0d)}.circle-node[data-kind=movie]{--node-color:#83a9ef}.circle-node[data-kind=tv]{--node-color:#b49ae9}.circle-node[data-kind=book]{--node-color:#75cbb0}.circle-node[data-kind=PERSON]{--node-color:#d4b58a}.circle-node[data-kind=GENRE]{--node-color:#c5a8f0}.circle-node[data-kind=TOPIC],.circle-node[data-kind=KEYWORD]{--node-color:#83c8d0}.circle-node[data-kind]{color:var(--node-color);border-color:var(--node-color)}.circle-node.root,.circle-node.active{border-color:var(--node-color)}.circle-node.active{background:color-mix(in srgb,var(--node-color) 24%,#090a0d)}.node-info{background:#14171d;color:var(--node-color);border-color:var(--node-color)}
+
+.circle-node[data-kind=CONCEPT]{--node-color:#83c8d0}.circle-node[data-kind=ERA]{--node-color:#e1bd82}
+
+/* Keep the existing circular footprint and allow a third line for long topics. */
+.circle-node[data-kind=TOPIC] strong{font-size:19px;line-height:1.25;-webkit-line-clamp:3;max-width:136px;overflow-wrap:anywhere}

@@ -3,7 +3,7 @@ import json
 from service.rag.llm_client import request_model, reject_duplicate_keys, reject_json_constant, ResponseValidationError
 from service.rag.text_utils import serialize_context
 
-PROMPT_VERSION='path-interpretation-v5'
+PROMPT_VERSION='path-interpretation-v6'
 MAX_TEXT=500
 
 def build_prompt(bundle, personal):
@@ -43,6 +43,16 @@ def build_prompt(bundle, personal):
     해석과 취향 발견은 확인된 사실과 구분되도록 가능성의 형태로 표현하라.
 
     [근거 및 안전성]
+
+    fact_status가 contextual인 관계는 검증된 출처 기반 사실과 구분하라.
+    assigned_keyword는 작품에 부여된 키워드이며 작품 내용 전체를 보증하지 않는다.
+    extracted_topic은 추출된 주제이며 작품의 구체적 사건을 확정하지 않는다.
+    semantic_association은 의미적 연관성이다.
+    topic_similarity_candidate는 유사성 후보이며 사실이나 인과관계가 아니다.
+    approved_temporal_background는 등록된 시대적 배경 정보이며 역사적 사실이나 고증을 보증하지 않는다.
+    source_score는 관계 선정 점수이지 사실의 신뢰도나 확률이 아니다.
+    contextual 관계에도 fact_refs를 사용할 수 있지만 원문 근거가 있다고 주장하지 마라.
+
     original_author_support가 credit_only인 관계는 스토리 크레딧만 확인된 후보이다. 원작자, 원작 작품, 각색 관계가 확인되었다고 단정하지 마라. 필요한 경우 스토리 크레딧 연결이라고 표현하고 원작 여부는 미확인임을 밝혀라.
     검색된 콘텐츠 정보와 관계를 해석의 근거로 사용하라.
     일반적인 문학적, 사회적, 문화적 지식은 감상 관점과 해석을 확장하는 데 활용할 수 있다.

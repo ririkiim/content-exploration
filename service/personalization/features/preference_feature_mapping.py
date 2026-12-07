@@ -187,27 +187,29 @@ def load_feature_data(
         mapping = canonical_map(conn, entity_ids + [e for _, e in path_pairs])
         if content_ids:
             for row in conn.execute("""
-                SELECT content_id, content_type FROM serving_v1.content
+                SELECT content_id, content_type FROM service_api_v1.content
                 WHERE content_id = ANY(%s)
             """, (content_ids,)):
                 data["contents"][row["content_id"]] = row["content_type"]
             active_ids = sorted(data["contents"])
             if active_ids:
                 for row in conn.execute("""
-                    SELECT DISTINCT ce.content_id, r.entity_name
-                    FROM public.content_entity ce
-                    JOIN public.entity e ON e.entity_id = ce.entity_id
-                    JOIN public.entity r ON r.entity_id = COALESCE(e.canonical_entity_id,e.entity_id)
-                    WHERE ce.content_id = ANY(%s) AND ce.link_role = 'genre'
-                      AND r.entity_type = 'GENRE' AND ce.fact_status = 'verified'
-                      AND ce.evidence_status = 'checked' AND ce.next_hop_eligible
+                    SELECT DISTINCT content_id, entity_name
+    FROM service_api_v1.structured_edge_detail
+    WHERE content_id=ANY(%s)
+      AND link_role='genre' AND entity_type='GENRE'
                 """, (active_ids,)):
                     name = _normalize_text(row["entity_name"])
                     if name and data["contents"][row["content_id"]] in {"movie", "tv"}:
                         data["genres"][row["content_id"]].add(name)
                 for row in conn.execute("""
-                    SELECT content_id, normalized_name, original_name, confidence, evidence_level
-                    FROM serving_v1.topic WHERE content_id = ANY(%s)
+                    SELECT content_id, topic_label AS normalized_name,
+           topic_label AS original_name, confidence, evidence_level
+    FROM service_api_v1.feature_topic
+    WHERE content_key=ANY(ARRAY(
+        SELECT 'content:' || id::text
+        FROM unnest(%s::bigint[]) AS u(id)
+    ))
                 """, (active_ids,)):
                     name = _normalize_text(row["normalized_name"] or row["original_name"])
                     if not name:
@@ -219,8 +221,11 @@ def load_feature_data(
                     topics[name] = max(topics.get(name, 0.0), quality)
                 for row in conn.execute("""
                     SELECT DISTINCT content_id, concept_label
-                    FROM serving_v1.content_concept
-                    WHERE content_id = ANY(%s) AND general_traversal_eligible IS TRUE
+    FROM service_api_v1.feature_concept
+    WHERE content_key=ANY(ARRAY(
+        SELECT 'content:' || id::text
+        FROM unnest(%s::bigint[]) AS u(id)
+    ))
                 """, (active_ids,)):
                     name = _normalize_text(row["concept_label"])
                     if name:
@@ -228,7 +233,7 @@ def load_feature_data(
         if entity_ids:
             roots = sorted({mapping[e] for e in entity_ids})
             types = {r["entity_id"]: r["entity_type"] for r in conn.execute("""
-                SELECT entity_id, entity_type FROM serving_v1.entity WHERE entity_id = ANY(%s)
+                SELECT entity_id, entity_type FROM service_api_v1.structured_entity WHERE entity_id = ANY(%s)
             """, (roots,))}
             for e in entity_ids:
                 if mapping[e] in types:
@@ -237,20 +242,15 @@ def load_feature_data(
         if path_pairs:
             pairs = sorted({(c, mapping[e]) for c,e in path_pairs})
             for row in conn.execute("""
-                WITH pairs AS (SELECT * FROM unnest(%s::bigint[], %s::bigint[]) AS p(content_id, root_id)),
-                members AS (
-                    SELECT content_id, root_id, root_id AS entity_id FROM pairs
-                    UNION ALL
-                    SELECT p.content_id, p.root_id, e.entity_id FROM pairs p
-                    JOIN public.entity e ON e.canonical_entity_id = p.root_id
-                )
-                SELECT DISTINCT m.content_id, m.root_id, ce.link_role
-                FROM members m JOIN public.content_entity ce
-                  ON ce.content_id = m.content_id AND ce.entity_id = m.entity_id
-                JOIN serving_v1.content c ON c.content_id = m.content_id
-                WHERE ce.fact_status = 'verified' AND ce.evidence_status = 'checked'
-                  AND ce.next_hop_eligible IS TRUE
-            """, ([c for c,e in pairs], [e for c,e in pairs])):
+                WITH pairs AS (
+        SELECT * FROM unnest(%s::bigint[], %s::bigint[])
+        AS p(content_id, root_id)
+    )
+    SELECT DISTINCT p.content_id, p.root_id, ce.link_role
+    FROM pairs p
+    JOIN service_api_v1.structured_edge_detail ce
+      ON ce.content_id=p.content_id AND ce.root_id=p.root_id
+                """, ([c for c,e in pairs], [e for c,e in pairs])):
                 role = _normalize_text(row["link_role"]).lower()
                 if role in ROLE_TO_STYLE:
                     data["path_roles"][(row["content_id"], row["root_id"])].add(role)
@@ -624,6 +624,7 @@ def build_feature_profile(
     external_user_key: str,
     *,
     database_url: str | None = None,
+    reader_database_url: str | None = None,
     reference_time: datetime | None = None,
     half_life_days: float = 30.0,
 ) -> dict[str, Any]:
@@ -668,7 +669,7 @@ def build_feature_profile(
         content_ids=content_ids,
         entity_ids=entity_ids,
         path_pairs=path_pairs,
-        database_url=database_url,
+        database_url=reader_database_url,
     )
 
     feature_signals = calculate_feature_signals(

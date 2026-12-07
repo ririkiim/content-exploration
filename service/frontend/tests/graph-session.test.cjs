@@ -30,3 +30,5 @@ for(const e of overlap.edges.filter(e=>e.source==='entity:3')){
  assert.equal(layout.placementCost(a,b,occupied,segments),0);
 }
 console.log('PASS: three sibling edges avoid nodes and overlap; existing positions unchanged');
+
+let mixed=g.createSession(root);mixed=g.mergeCandidates(mixed,mixed.active,[{...candidate('content:1','concept:x',1),provider:'contextual',node:{key:'concept:x',id:'x',kind:'concept',label:'개념'},relations:[{role_label:'개념',edge_refs:[{table:'graph_store_v1.edge',id:'edge:x'}]}]}]);mixed=g.selectNode(mixed,'concept:x');assert.equal(mixed.active.hops[0].edge_refs[0].id,'edge:x');console.log('PASS: contextual graph reference');

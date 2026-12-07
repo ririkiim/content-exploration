@@ -1,5 +1,4 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
 const root = process.argv[2];
 const {requestRefs} = require(path.resolve(root,'types/relation.js'));
@@ -7,7 +6,7 @@ const {explainPath} = require(path.resolve(root,'api/explanation.js'));
 const {getRelation} = require(path.resolve(root,'api/relations.js'));
 const {searchContents} = require(path.resolve(root,'api/contents.js'));
 const {request, ApiError} = require(path.resolve(root,'api/client.js'));
-const fixture = JSON.parse(fs.readFileSync('data/frontend_explore_response.json','utf8'));
+const fixture = {current_key:'content:1',candidates:[{node:{key:'entity:2'},relations:[{edge_refs:[{table:'public.content_entity',id:301716,original_entity_id:2},{table:'public.content_entity',id:300314}]}]}]};
 const candidate = fixture.candidates[0];
 const refs = candidate.relations[0].edge_refs;
 (async()=>{
@@ -15,6 +14,7 @@ const refs = candidate.relations[0].edge_refs;
  global.fetch=async(url,options)=>{calls.push({url,options});return new Response('{}',{status:200});};
  assert.deepEqual(requestRefs(refs),[{table:'public.content_entity',id:300314},{table:'public.content_entity',id:301716}]);
  assert.throws(()=>requestRefs([{table:'public.content_entity',id:Number.MAX_SAFE_INTEGER+1}]));
+ assert.deepEqual(requestRefs([{table:'graph_store_v1.edge',id:'edge:abc'}]),[{table:'graph_store_v1.edge',id:'edge:abc'}]);
  await getRelation({from_key:fixture.current_key,to_key:candidate.node.key,edge_refs:refs});
  assert.deepEqual(JSON.parse(calls.at(-1).options.body).edge_refs,requestRefs(refs));
  await explainPath({root_key:fixture.current_key,paths:[{path_id:'test',nodes:[fixture.current_key,candidate.node.key],hops:[{edge_refs:refs}]}]});

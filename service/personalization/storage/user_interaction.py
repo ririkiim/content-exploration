@@ -331,7 +331,7 @@ def record_interaction(
     validated = _validate_event(event)
 
     with psycopg.connect(
-        _database_url(database_url),
+        _database_url(database_url, role="write"),
         row_factory=dict_row,
     ) as conn:
 
@@ -381,7 +381,7 @@ def record_interactions(
     saved_events = []
 
     with psycopg.connect(
-        _database_url(database_url),
+        _database_url(database_url, role="write"),
         row_factory=dict_row,
     ) as conn:
 
@@ -427,7 +427,7 @@ def get_user_interactions(
     limit = _positive_id(limit, "limit")
 
     with psycopg.connect(
-        _database_url(database_url),
+        _database_url(database_url, role="write"),
         row_factory=dict_row,
     ) as conn:
 
@@ -478,7 +478,7 @@ def get_session_interactions(
     session_uuid = _session_uuid(session_id)
 
     with psycopg.connect(
-        _database_url(database_url),
+        _database_url(database_url, role="write"),
         row_factory=dict_row,
     ) as conn:
 
@@ -523,7 +523,7 @@ def get_latest_feedback(
     })
 
     with psycopg.connect(
-        _database_url(database_url),
+        _database_url(database_url, role="write"),
         row_factory=dict_row,
     ) as conn:
 
@@ -538,7 +538,7 @@ def get_latest_feedback(
             FROM user_interaction
             WHERE user_id = %(user_id)s
               AND target_type = %(target_type)s
-              AND (CASE WHEN entity_id IS NULL THEN NULL ELSE (SELECT COALESCE(e.canonical_entity_id,e.entity_id) FROM public.entity e WHERE e.entity_id=user_interaction.entity_id) END) IS NOT DISTINCT FROM %(entity_id)s
+              AND (CASE WHEN entity_id IS NULL THEN NULL ELSE (SELECT COALESCE(e.canonical_entity_id,e.entity_id) FROM service_api_v1.structured_entity e WHERE e.entity_id=user_interaction.entity_id) END) IS NOT DISTINCT FROM %(entity_id)s
               AND content_id IS NOT DISTINCT FROM %(content_id)s
               AND event_type IN ('like', 'dislike')
             ORDER BY created_at DESC, event_id DESC
@@ -578,7 +578,7 @@ def get_user_feedback(
     limit = _positive_id(limit, "limit")
 
     with psycopg.connect(
-        _database_url(database_url),
+        _database_url(database_url, role="write"),
         row_factory=dict_row,
     ) as conn:
 
@@ -597,7 +597,7 @@ def get_user_feedback(
                     content_id
                 )
                     ui.*, COALESCE(e.canonical_entity_id,ui.entity_id) AS canonical_id
-                FROM user_interaction ui LEFT JOIN public.entity e ON e.entity_id=ui.entity_id
+                FROM user_interaction ui LEFT JOIN service_api_v1.structured_entity e ON e.entity_id=ui.entity_id
                 WHERE ui.user_id = %(user_id)s
                   AND event_type IN ('like', 'dislike')
                   AND (

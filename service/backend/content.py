@@ -165,7 +165,7 @@ def search_contents(
                     ELSE 3
                 END AS match_rank
 
-            FROM public.content c
+            FROM service_api_v1.content_search c
 
             WHERE c.merge_status = 'ACTIVE'
 
@@ -191,8 +191,12 @@ def search_contents(
 
         FROM matches m
 
-        JOIN serving_v1.content s
-          ON s.content_id = m.content_id
+        JOIN LATERAL (
+                SELECT *
+                FROM service_api_v1.content c
+                WHERE c.content_id = m.content_id
+                OFFSET 0
+            ) s ON TRUE
 
         ORDER BY
             m.match_rank,
@@ -313,7 +317,7 @@ def detail(
                     SELECT
                         {DETAIL_FIELDS}
 
-                    FROM serving_v1.content s
+                    FROM service_api_v1.content s
 
                     WHERE s.content_id = %s
 

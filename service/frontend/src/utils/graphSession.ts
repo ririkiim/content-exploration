@@ -27,7 +27,13 @@ export function mergeCandidates(s:Session,route:Route,candidates:Candidate[]):Se
  const parent=s.nodes[from], nodes={...s.nodes}, edges=[...s.edges], routes=[...s.routes]
  const fresh=[...new Map(candidates.filter(c=>c.from_key===from&&!nodes[c.node.key]&&!s.visited.includes(c.node.key)).map(c=>[c.node.key,c])).values()]
  const positions=initialPositions(fresh.map(c=>({key:c.node.key,provider:c.provider})))
+ const combined=new Map<string,Candidate>()
  for(const c of candidates){
+  if(c.from_key!==from)continue
+  const old=combined.get(c.node.key)
+  combined.set(c.node.key,old?{...old,relations:[...old.relations,...c.relations],is_expandable:old.is_expandable||c.is_expandable,terminal_reason:old.is_expandable||c.is_expandable?null:old.terminal_reason}:c)
+ }
+ for(const c of combined.values()){
   const key=c.node.key
   if(c.from_key!==from||s.visited.includes(key)||route.nodes.includes(key)||edges.some(e=>e.source===from&&e.target===key)||edges.length>=MAX_EDGES)continue
   const refs=requestRefs(c.relations.flatMap(r=>r.edge_refs)), label=relationLabel(c.relations)

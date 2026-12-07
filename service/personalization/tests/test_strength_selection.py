@@ -56,3 +56,16 @@ class StrengthTests(unittest.TestCase):
     def test_conditional_original_author_retained(self):
         self.cs = [{'node':{'key':'entity:1'},'score':{'base':.66,'features':{'primary_role':'original_author'}},'relations':[]}]
         self.assertEqual(len(self.run_level(0)[2]),1)
+
+    def test_quality_limited_pool(self):
+        for i, c in enumerate(self.cs, 1):
+            c['score']['base'] = .8-i*.02
+        b, p, o = self.run_level(3)
+        self.assertEqual(
+            {c['node']['key'] for c in p},
+            {'entity:1', 'entity:3', 'entity:4', 'entity:6'}
+        )
+        self.assertLessEqual(
+            selection_metrics(b,o)['replacement_count'], 1
+        )
+

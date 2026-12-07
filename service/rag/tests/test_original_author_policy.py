@@ -36,4 +36,7 @@ class OriginalAuthorPolicyTests(unittest.TestCase):
             self.assertEqual('후보' in detail['short_description'], expected == 'credit_only')
     def test_eligibility_filter(self):
         self.assertIn('ce.next_hop_eligible', structured.ELIGIBLE_FILTER)
-        self.assertIn('COALESCE(e.canonical_entity_id,e.entity_id)', structured.EDGE)
+        self.assertIn('service_api_v1.structured_edge_detail', structured.EDGE)
+        self.assertIn('ce.root_id', structured.EDGE)
+        from inspect import getsource
+        self.assertIn('COALESCE(e.canonical_entity_id,e.entity_id)', getsource(structured.canonical))

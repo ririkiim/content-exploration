@@ -9,7 +9,7 @@ import './InitialGraph.css'
 
 type CircleData = {label:string; subtitle:string; kind:string; active:boolean; root:boolean; terminal:boolean;onInfo?:()=>void}
 type CircleNode = Node<CircleData,'circle'>
-const icons:Record<string,string>={movie:'▣',tv:'▤',book:'▥',PERSON:'person',GENRE:'◇',WORK:'▧',TOPIC:'✦',KEYWORD:'✦',PLACE:'⌖',TIME_PERIOD:'◷',EVENT:'◷',ORGANIZATION:'▦'}
+const icons:Record<string,string>={movie:'▣',tv:'▤',book:'▥',PERSON:'person',GENRE:'◇',WORK:'▧',CONCEPT:'◇',ERA:'◷',TOPIC:'✦',KEYWORD:'✦',PLACE:'⌖',TIME_PERIOD:'◷',EVENT:'◷',ORGANIZATION:'▦'}
 function Circle({data}:NodeProps<CircleNode>){
   return <div className={`circle-node ${data.active?'active':''} ${data.root?'root':''}`} data-kind={data.kind} title={`${data.label} · ${data.subtitle}${data.terminal?' · 더 이상 확장할 수 없습니다.':''}`}>
     <Handle type="target" position={Position.Right} id="right" className="circle-handle"/>
@@ -62,7 +62,7 @@ function Graph({showLabels,focusRequest,session,onSelect,onPaneClick,onInfo}:Pro
   const visible=visibleKeys(session), activeKey=session.active.nodes.at(-1)
   const nodes:CircleNode[]=Object.entries(session.nodes).filter(([key])=>visible.has(key)).map(([key,n])=>{
     const incoming=session.edges.find(e=>e.target===key&&e.source===session.active.nodes[session.active.nodes.indexOf(key)-1])
-    return {id:key,type:'circle',position:{x:n.x,y:n.y},data:{label:n.node.label,subtitle:key===session.root&&n.node.kind==='content'?typeLabels[n.node.content_type]:incoming?.label??n.subtitle,kind:n.node.kind==='content'?n.node.content_type:n.node.entity_type,active:activeKey===key,root:key===session.root,terminal:n.terminal,onInfo:n.node.kind==='content'?()=>onInfo(key):undefined},draggable:false}
+    return {id:key,type:'circle',position:{x:n.x,y:n.y},data:{label:n.node.label,subtitle:key===session.root&&n.node.kind==='content'?typeLabels[n.node.content_type]:incoming?.label??n.subtitle,kind:n.node.kind==='content'?n.node.content_type:n.node.kind==='entity'?n.node.entity_type:n.node.kind.toUpperCase(),active:activeKey===key,root:key===session.root,terminal:n.terminal,onInfo:n.node.kind==='content'?()=>onInfo(key):undefined},draggable:false}
   })
   const edges:Edge[]=session.edges.filter(e=>visible.has(e.source)&&visible.has(e.target)&&!session.collapsed.includes(e.source)).flatMap(e=>{
     const sourceNode=session.nodes[e.source],targetNode=session.nodes[e.target]
