@@ -148,6 +148,12 @@ def select_contextual_pool_edges(groups):
     return regular + list(primary.values())[:6] + fallback
 
 
+def korean_concept(node):
+    return node.get("node_type") == "CONCEPT" and any(
+        "가" <= ch <= "힣" for ch in (node.get("display_label") or "")
+    )
+
+
 def rank_contextual_neighbors(conn, key, visited=(), source_type=None):
     from collections import defaultdict
 
@@ -231,9 +237,9 @@ def rank_contextual_neighbors(conn, key, visited=(), source_type=None):
         if group == "TOPIC_RELATION":
             return (e["candidate_tier"] != "PRIMARY", -float(e["score"]))
         if group == "TOPIC_CONCEPT":
-            return (-float(e["score"] or 0), degree.get(e["neighbor_key"], 0))
+            return (-float(e["score"] or 0), -int(korean_concept(n)), degree.get(e["neighbor_key"], 0))
         if group == "CONCEPT_RELATION":
-            return (-float(e["score"]), degree.get(e["neighbor_key"], 0))
+            return (-float(e["score"]), -int(korean_concept(n)), degree.get(e["neighbor_key"], 0))
         if group == "CONTENT_CONCEPT":
             signal = signals.get(e["edge_key"], {})
             corroborated = signal.get("origin") == "BASE_AND_B03"
@@ -242,7 +248,7 @@ def rank_contextual_neighbors(conn, key, visited=(), source_type=None):
             tier = max(display_tiers.get(n["node_key"],0),
                        1 if n["node_subtype"]=="GENERIC" else 0)
             return (tier, -int(corroborated),
-                    -int(cross), rank,
+                    -int(cross), rank, -int(korean_concept(n)),
                     degree.get(e["neighbor_key"], 0))
         if group == "CONTENT_ERA":
             return (e["era_kind"] != "EVENT", -int(cross))
@@ -271,7 +277,8 @@ def rank_contextual_neighbors(conn, key, visited=(), source_type=None):
                     positions[priority(e,group)[:2]].append(i)
             for indices in positions.values():
                 selected = sorted([items[i] for i in indices],
-                    key=lambda e: -relevance[e["neighbor_key"]])
+                    key=lambda e: (-relevance[e["neighbor_key"]],
+                                   -int(korean_concept(nodes[e["neighbor_key"]]))))
                 for i,e in zip(indices,selected):
                     items[i]=e
 
@@ -337,21 +344,11 @@ def rank_contextual_neighbors(conn, key, visited=(), source_type=None):
             WHERE left_key=ANY(%s::text[]) AND right_key=ANY(%s::text[])
         """,(ids,ids))
     }
-    labels = {k:n["display_label"].strip().casefold() for k,n in nodes.items()}
-    if key.startswith("concept:"):
-        labels.update({k:n["display_label"].strip().casefold()
-                       for k,n in load_contextual_nodes(conn,[key]).items()})
-
-    for r in conn.execute("""
-        SELECT source_key,target_key,score FROM service_api_v1.semantic_edge
-        WHERE relation_type='RELATED_CONCEPT' AND score>=0.85
-          AND source_key COLLATE "C"=ANY(%s::text[])
-          AND target_key COLLATE "C"=ANY(%s::text[])
-    """,(ids,ids)):
-        a,b=r["source_key"],r["target_key"]
-        x,y=labels.get(a,""),labels.get(b,"")
-        if r["score"]>=0.95 or (min(len(x),len(y))>=2 and (x in y or y in x)):
-            conflicts.add(frozenset((a,b)))
+    # The serving graph owns concept identity. Relatedness and identical
+    # display labels do not establish identity between distinct graph keys.
+    conflicts = {pair for pair in conflicts if not (
+        len(pair) == 2 and all(k.startswith("concept:") for k in pair)
+    )}
 
     conflicts.update(overlap_pairs)
     # Only compare cross-type duplicates; preserve unrelated candidate order.
