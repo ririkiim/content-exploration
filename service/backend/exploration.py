@@ -439,7 +439,8 @@ def enrich_candidates(conn, candidates):
             node["image_source"] = None
             node["has_image"] = False
 
-    return attach_integrated_descriptions(conn, candidates)
+    candidates = attach_integrated_descriptions(conn, candidates)
+    return attach_concept_display_labels(conn, candidates)
 
 
 # =========================================================
@@ -705,3 +706,34 @@ def attach_integrated_descriptions(conn, candidates):
                 r["short_description"] = descriptions[r["role"]]
 
     return candidates
+
+
+def attach_concept_display_labels(conn, candidates):
+    keys = sorted({
+        c["node"]["key"] for c in candidates
+        if c["node"]["kind"] == "concept"
+    })
+
+    if not keys:
+        return candidates
+
+    rows = conn.execute("""
+        SELECT node_key, original_label, label_ko
+        FROM service_api_v1.concept_display_label
+        WHERE node_key COLLATE "C" = ANY(%s::text[])
+    """, (keys,)).fetchall()
+
+    labels = {r["node_key"]: r for r in rows}
+    result = []
+
+    for c in candidates:
+        node = dict(c["node"])
+        r = labels.get(node["key"])
+
+        if (node["kind"] == "concept" and r
+                and r["original_label"] == node["label"]):
+            node["label"] = r["label_ko"]
+
+        result.append({**c, "node": node})
+
+    return result

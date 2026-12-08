@@ -42,7 +42,7 @@ def load_temporal_neighbors(conn, key, visited=()):
     return conn.execute("""
         SELECT e.*, target_key AS neighbor_key,
                'forward' AS traversal_direction
-        FROM service_api_v1.temporal_candidate_edge e
+        FROM service_api_v1.temporal_exploration_edge e
         WHERE source_key COLLATE "C" = %s
           AND NOT (target_key=ANY(%s::text[]))
 
@@ -50,7 +50,7 @@ def load_temporal_neighbors(conn, key, visited=()):
 
         SELECT e.*, source_key AS neighbor_key,
                'reverse' AS traversal_direction
-        FROM service_api_v1.temporal_candidate_edge e
+        FROM service_api_v1.temporal_exploration_edge e
         WHERE target_key COLLATE "C" = %s
           AND NOT (source_key=ANY(%s::text[]))
     """, (key, excluded, key, excluded)).fetchall()
@@ -68,6 +68,38 @@ def load_contextual_nodes(conn, keys):
     """, (sorted(set(keys)),)).fetchall()
 
     return {r["node_key"]: r for r in rows}
+
+
+def load_topic_concept_fallback(conn, key, visited=()):
+    """Forward-only approved concept bridge, with an unvisited work beyond it."""
+    if not key.startswith("topic:"):
+        return []
+    excluded = sorted(set(visited) | {key})
+    rows = conn.execute("""
+        SELECT e.*, e.target_key AS neighbor_key,
+               'forward' AS traversal_direction
+        FROM service_api_v1.topic_concept_fallback e
+        WHERE e.source_key COLLATE "C" = %s
+          AND NOT (e.target_key=ANY(%s::text[]))
+        ORDER BY e.score DESC NULLS LAST, e.target_key, e.edge_key
+    """, (key, excluded)).fetchall()
+    selected = []
+    checked = {}
+    for edge in rows:
+        target = edge["target_key"]
+        if target not in checked:
+            checked[target] = conn.execute("""
+                SELECT 1 FROM service_api_v1.semantic_edge c
+                WHERE c.target_key COLLATE "C" = %s
+                  AND c.edge_group='CONTENT_CONCEPT'
+                  AND NOT (c.source_key=ANY(%s::text[]))
+                LIMIT 1
+            """, (target, excluded)).fetchone() is not None
+        if checked[target]:
+            selected.append(edge)
+            if len(selected) == 3:
+                break
+    return selected
 
 
 def load_contextual_neighbors(conn, key, visited=()):
@@ -116,15 +148,27 @@ def select_contextual_pool_edges(groups):
     return regular + list(primary.values())[:6] + fallback
 
 
+def korean_concept(node):
+    return node.get("node_type") == "CONCEPT" and any(
+        "가" <= ch <= "힣" for ch in (node.get("display_label") or "")
+    )
+
+
 def rank_contextual_neighbors(conn, key, visited=(), source_type=None):
     from collections import defaultdict
 
     groups = load_contextual_neighbors(conn, key, visited)
     edges = select_contextual_pool_edges(groups)
+    if key.startswith("topic:") and len({e["neighbor_key"] for e in edges}) < 3:
+        shortage = 3 - len({e["neighbor_key"] for e in edges})
+        edges += load_topic_concept_fallback(conn, key, visited)[:shortage]
 
     nodes = load_contextual_nodes(
         conn, [e["neighbor_key"] for e in edges]
     )
+
+    # Only rank candidates with a visible service node.
+    edges = [e for e in edges if e["neighbor_key"] in nodes]
 
     concepts = [k for k in nodes if k.startswith("concept:")]
 
@@ -168,6 +212,7 @@ def rank_contextual_neighbors(conn, key, visited=(), source_type=None):
     family_map = {
         "CONTENT_CONCEPT": "concept",
         "CONCEPT_RELATION": "concept",
+        "TOPIC_CONCEPT": "concept",
         "CONTENT_TOPIC": "topic",
         "TOPIC_RELATION": "topic",
         "CONTENT_ERA": "era",
@@ -194,8 +239,10 @@ def rank_contextual_neighbors(conn, key, visited=(), source_type=None):
         )
         if group == "TOPIC_RELATION":
             return (e["candidate_tier"] != "PRIMARY", -float(e["score"]))
+        if group == "TOPIC_CONCEPT":
+            return (-float(e["score"] or 0), -int(korean_concept(n)), degree.get(e["neighbor_key"], 0))
         if group == "CONCEPT_RELATION":
-            return (-float(e["score"]), degree.get(e["neighbor_key"], 0))
+            return (-float(e["score"]), -int(korean_concept(n)), degree.get(e["neighbor_key"], 0))
         if group == "CONTENT_CONCEPT":
             signal = signals.get(e["edge_key"], {})
             corroborated = signal.get("origin") == "BASE_AND_B03"
@@ -204,10 +251,15 @@ def rank_contextual_neighbors(conn, key, visited=(), source_type=None):
             tier = max(display_tiers.get(n["node_key"],0),
                        1 if n["node_subtype"]=="GENERIC" else 0)
             return (tier, -int(corroborated),
-                    -int(cross), rank,
+                    -int(cross), rank, -int(korean_concept(n)),
                     degree.get(e["neighbor_key"], 0))
         if group == "CONTENT_ERA":
-            return (e["era_kind"] != "EVENT", -int(cross))
+            return (
+                e["relation_type"] in ("PARENT_ERA", "TEMPORAL_WITHIN"),
+                e.get("era_tier") != "PRIMARY",
+                e["era_kind"] != "EVENT",
+                -int(cross)
+            )
         signal = signals.get(e["edge_key"], {})
         return (signal.get("confidence") != "high",
                 signal.get("evidence_level") != "explicit",
@@ -223,19 +275,47 @@ def rank_contextual_neighbors(conn, key, visited=(), source_type=None):
             """,(key,concepts))
         }
 
+    content_root = key.startswith("content:")
+    reachable = contextual_expandable_keys(
+        conn,
+        {k for k, n in nodes.items()
+         if n["node_type"] in ("CONCEPT", "TOPIC", "ERA")},
+        set(visited) | {key}
+    ) if content_root else set()
+
+    def exploration_priority(e, group):
+        target = e["neighbor_key"]
+        n = nodes[target]
+        original = priority(e, group)
+
+        if not content_root:
+            return original
+
+        if group == "CONTENT_CONCEPT":
+            df = degree.get(target, 0)
+            rel = relevance.get(target)
+            return (
+                target not in reachable,
+                original[0],
+                original[1],
+                rel is None,
+                -float(rel or 0),
+                df < 3,
+                original[3],
+                -int(korean_concept(n)),
+                df,
+            )
+
+        if group == "CONTENT_TOPIC":
+            return (target not in reachable, *original)
+
+        return original
+
     families = defaultdict(list)
     for group, items in lanes.items():
-        items.sort(key=lambda e: (priority(e, group), e["neighbor_key"]))
-        if group=="CONTENT_CONCEPT" and relevance:
-            positions = defaultdict(list)
-            for i,e in enumerate(items):
-                if e["neighbor_key"] in relevance:
-                    positions[priority(e,group)[:2]].append(i)
-            for indices in positions.values():
-                selected = sorted([items[i] for i in indices],
-                    key=lambda e: -relevance[e["neighbor_key"]])
-                for i,e in zip(indices,selected):
-                    items[i]=e
+        items.sort(key=lambda e: (
+            exploration_priority(e, group), e["neighbor_key"]
+        ))
 
         for rank, e in enumerate(items, 1):
             families[family_map[group]].append((rank, e["neighbor_key"], e))
@@ -275,32 +355,28 @@ def rank_contextual_neighbors(conn, key, visited=(), source_type=None):
         unique.setdefault(candidate["node"]["node_key"], candidate)
     ordered = list(unique.values())
 
-    if key.startswith("content:"):
-        topics = [
-            c["node"]["node_key"] for c in ordered[:6]
-            if c["node"]["node_type"] == "TOPIC"
-        ]
+    if content_root:
+        ordered.sort(key=lambda c: (
+            c["node"]["node_type"] in ("CONCEPT", "TOPIC")
+            and c["node"]["node_key"] not in reachable
+        ))
 
-        if topics and concepts:
-            overlaps = {
-                r["concept_key"] for r in conn.execute("""
-                    SELECT concept_key
-                    FROM service_api_v1.topic_concept_overlap
-                    WHERE topic_key COLLATE "C"=ANY(%s::text[])
-                      AND concept_key=ANY(%s::text[])
-                """, (topics, concepts))
-            }
 
-            ordered = [
-                c for c in ordered
-                if not (
-                    c["node"]["node_key"] in overlaps
-                    and all(
-                        signals.get(e["edge_key"], {}).get("origin")
-                        == "B03_ONLY" for e in c["edges"]
-                    )
-                )
-            ]
+    # Keep B03-only overlaps in the pool until quality and reachability
+    # have been compared. Evidence edges are not traversal edges.
+    topics = [c["node"]["node_key"] for c in ordered
+              if c["node"]["node_type"] == "TOPIC"]
+    overlap_pairs = set()
+    if key.startswith("content:") and topics and concepts:
+        overlap_pairs = {
+            frozenset((r["topic_key"], r["concept_key"]))
+            for r in conn.execute("""
+                SELECT topic_key, concept_key
+                FROM service_api_v1.topic_concept_overlap
+                WHERE topic_key COLLATE "C"=ANY(%s::text[])
+                  AND concept_key=ANY(%s::text[])
+            """, (topics, concepts))
+        }
 
     ids = [c["node"]["node_key"] for c in ordered] + [key]
     conflicts = {
@@ -310,49 +386,109 @@ def rank_contextual_neighbors(conn, key, visited=(), source_type=None):
             WHERE left_key=ANY(%s::text[]) AND right_key=ANY(%s::text[])
         """,(ids,ids))
     }
-    labels = {k:n["display_label"].strip().casefold() for k,n in nodes.items()}
-    if key.startswith("concept:"):
-        labels.update({k:n["display_label"].strip().casefold()
-                       for k,n in load_contextual_nodes(conn,[key]).items()})
+    # The serving graph owns concept identity. Relatedness and identical
+    # display labels do not establish identity between distinct graph keys.
+    conflicts = {pair for pair in conflicts if not (
+        len(pair) == 2 and all(k.startswith("concept:") for k in pair)
+    )}
 
-    for r in conn.execute("""
-        SELECT source_key,target_key,score FROM service_api_v1.semantic_edge
-        WHERE relation_type='RELATED_CONCEPT' AND score>=0.85
-          AND source_key COLLATE "C"=ANY(%s::text[])
-          AND target_key COLLATE "C"=ANY(%s::text[])
-    """,(ids,ids)):
-        a,b=r["source_key"],r["target_key"]
-        x,y=labels.get(a,""),labels.get(b,"")
-        if r["score"]>=0.95 or (min(len(x),len(y))>=2 and (x in y or y in x)):
-            conflicts.add(frozenset((a,b)))
+    conflicts.update(overlap_pairs)
+    # Only compare cross-type duplicates; preserve unrelated candidate order.
+    by_key = {c["node"]["node_key"]: c for c in ordered}
+    mixed = {pair for pair in conflicts if len(pair) == 2
+             and all(k in by_key for k in pair)
+             and {by_key[k]["node"]["node_type"] for k in pair}
+                 == {"CONCEPT", "TOPIC"}}
+    expandable = contextual_expandable_keys(
+        conn, {k for pair in mixed for k in pair}, set(visited) | {key}
+    ) if mixed else set()
+    return select_ranked_contextual(
+        ordered, conflicts, expandable, key,
+        reachable=reachable if content_root else None
+    )
+
+
+def select_ranked_contextual(
+    ordered, conflicts, expandable, key, reachable=None
+):
+    """Resolve mixed duplicates before the final six-candidate cap.
+
+    Reachability is a binary graph-level signal, not a degree bonus.
+    Existing family rank is an ordinal quality proxy, not a calibrated
+    cross-family relevance score. Exact ties retain the earlier candidate.
+    """
+    def preference(c):
+        return (c["node"]["node_key"] in expandable, -c["rank"])
 
     selected = []
     for c in ordered:
-        target=c["node"]["node_key"]
-        if key.startswith("concept:") and target.startswith("concept:"):
-            if frozenset((key,target)) in conflicts:
+        target = c["node"]["node_key"]
+        kind = c["node"]["node_type"]
+        if key.startswith("concept:") and kind == "CONCEPT":
+            if frozenset((key, target)) in conflicts:
                 continue
-            if any(x["node"]["node_type"]=="CONCEPT" for x in selected):
+            if any(x["node"]["node_type"] == "CONCEPT" for x in selected):
                 continue
-        overlaps=[x for x in selected if
-                  frozenset((target,x["node"]["node_key"])) in conflicts]
+        overlaps = [x for x in selected if frozenset(
+            (target, x["node"]["node_key"])) in conflicts]
         if overlaps:
-            if c["node"]["node_type"]!="TOPIC" or any(
-                x["node"]["node_type"]!="CONCEPT" for x in overlaps):
+            if not all({kind, x["node"]["node_type"]} == {"CONCEPT", "TOPIC"}
+                       and preference(c) > preference(x) for x in overlaps):
                 continue
-            selected=[x for x in selected if x not in overlaps]
-        selected.append(c)
-        if len(selected)==6:
-            break
-    return selected
+            index = min(selected.index(x) for x in overlaps)
+            selected = [x for x in selected if x not in overlaps]
+            selected.insert(index, c)
+        else:
+            selected.append(c)
+    if key.startswith("content:") and reachable is not None:
+        weights = {
+            "TOPIC": 1.50,
+            "ERA": 1.25,
+            "CONCEPT": 1.00,
+        }
+
+        def weighted_priority(c):
+            n = c["node"]
+            kind = n["node_type"]
+
+            dead = (
+                kind in ("CONCEPT", "TOPIC", "ERA")
+                and n["node_key"] not in reachable
+            )
+
+            weight = weights.get(kind, 1.0)
+
+            if kind == "ERA" and not any(
+                e.get("era_tier") == "PRIMARY"
+                for e in c["edges"]
+            ):
+                weight = 1.10
+
+            score = weight / c["rank"]
+
+            return (dead, -score)
+
+        selected.sort(key=weighted_priority)
+
+    return selected[:6]
 
 
 CONTEXTUAL_ROLES = {
+    "TOPIC_CONCEPT_FALLBACK": ("related_concept", "관련 개념", "관련 토픽"),
     "RELATED_TOPIC": ("related_topic", "유사 토픽", "유사 토픽"),
     "HAS_CONCEPT": ("concept", "관련 개념", "관련 작품"),
     "HAS_TOPIC": ("topic", "주요 토픽", "토픽 출처 작품"),
     "RELATED_CONCEPT": ("related_concept", "관련 개념", "관련 개념"),
     "RELATED_CO_TOPIC": ("related_co_topic", "공통 소재", "공통 소재"),
+    "PARENT_ERA": (
+        "era", "상위 시대·사건", "하위 시대·사건"
+    ),
+    "TEMPORAL_WITHIN": (
+        "era", "상위 시간 범위", "세부 시간 범위"
+    ),
+    "ERA_CONTEXT_ASSOCIATION": (
+        "era", "관련 시대·사건", "역사적 맥락 관련 작품"
+    ),
     "ERA_ASSOCIATION": ("era", "시대적 배경", "해당 시대 배경 작품"),
 }
 
@@ -404,7 +540,13 @@ def get_contextual_candidates(conn, path, visited_node_keys=(),
                     "table": "graph_store_v1.edge",
                     "id": edge["edge_key"],
                 }],
-                "relation_basis": edge.get("edge_group", "CONTENT_ERA"),
+                "relation_basis": (
+                    "ERA_RELATION"
+                    if edge["relation_type"] in (
+                        "PARENT_ERA", "TEMPORAL_WITHIN"
+                    )
+                    else edge.get("edge_group", "CONTENT_ERA")
+                ),
                 "score": item["base"],
                 "candidate_tier": edge.get("candidate_tier"),
                 "source_score": edge.get("score"),
@@ -439,7 +581,7 @@ def contextual_edge_refs(conn, left, right):
 
     refs = set()
 
-    for view in ("semantic_edge", "temporal_candidate_edge"):
+    for view in ("semantic_edge", "temporal_exploration_edge"):
         rows = conn.execute(f"""
             SELECT edge_key
             FROM service_api_v1.{view}
@@ -460,6 +602,12 @@ def contextual_edge_refs(conn, left, right):
             WHERE source_key COLLATE "C"=%s AND target_key=%s
         """, (left, right)))
 
+    if left.startswith("topic:") and right.startswith("concept:"):
+        refs.update(r["edge_key"] for r in conn.execute("""
+            SELECT edge_key FROM service_api_v1.topic_concept_fallback
+            WHERE source_key COLLATE "C"=%s AND target_key=%s
+        """, (left, right)))
+
     return [
         {"table": "graph_store_v1.edge", "id": key}
         for key in sorted(refs)
@@ -474,7 +622,7 @@ def contextual_expandable_keys(conn, keys, visited=()):
     if not keys:
         return result
 
-    for view in ("semantic_edge", "temporal_candidate_edge"):
+    for view in ("semantic_edge", "temporal_exploration_edge"):
         rows = conn.execute(f"""
             SELECT u.key
             FROM unnest(%s::text[]) AS u(key)
@@ -504,6 +652,10 @@ def contextual_expandable_keys(conn, keys, visited=()):
         )
     """, (keys, excluded)))
 
+    remaining = [k for k in keys if k.startswith("topic:") and k not in result]
+    for key in remaining:
+        if load_topic_concept_fallback(conn, key, excluded):
+            result.add(key)
     return result
 
 

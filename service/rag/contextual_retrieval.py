@@ -14,8 +14,9 @@ def load_selected_contextual_edges(conn, left, right, edge_ids):
         ("semantic_edge", "semantic_association"),
         ("temporal_candidate_edge", "approved_temporal_background"),
         ("topic_candidate_edge", "topic_similarity_candidate"),
+        ("topic_concept_fallback", "semantic_association"),
     ):
-        directed = view == "topic_candidate_edge"
+        directed = view in ("topic_candidate_edge", "topic_concept_fallback")
         condition = 'source_key COLLATE "C"=%s AND target_key=%s'
         params = [list(edge_ids), left, right]
 
