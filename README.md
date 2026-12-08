@@ -296,3 +296,7 @@ uv run python -X utf8 -m uvicorn service.backend.main:app --host 127.0.0.1 --por
 현재 DB 및 랭킹 정책은 유지하고 추가 개선은 별도로 진행할 예정.
 
 모듈별 상세 문서는 전체 프로젝트 정리 이후 갱신 예정.
+## 공용 데이터베이스 및 운영 문서
+
+- [GCP 공용 PostgreSQL 접속 및 권한 관리](docs/deployment/gcp-postgresql.md)
+- [콘텐츠 전처리 및 LLM 토픽 추출 실행 가이드](docs/guides/enrichment-worker.md)

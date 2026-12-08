@@ -273,11 +273,7 @@ def complete_job(job, bundle):
                 """
                 SELECT content_id
 
-                FROM public.content
-
-                WHERE content_id = %s
-
-                FOR UPDATE
+                FROM enrichment.lock_content(%s)
                 """,
                 (cid,),
             )

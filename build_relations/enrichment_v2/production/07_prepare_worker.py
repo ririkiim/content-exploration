@@ -311,11 +311,7 @@ def complete_job(job, prepared, config_id):
                 """
                 SELECT content_id
 
-                FROM public.content
-
-                WHERE content_id = %s
-
-                FOR UPDATE
+                FROM enrichment.lock_content(%s)
                 """,
                 (cid,),
             )
