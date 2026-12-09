@@ -8,3 +8,15 @@
 
 /* Keep the existing circular footprint and allow a third line for long topics. */
 .circle-node[data-kind=TOPIC] strong{font-size:19px;line-height:1.25;-webkit-line-clamp:3;max-width:136px;overflow-wrap:anywhere}
+
+.circle-node{background:color-mix(in srgb,var(--node-color) 12%,var(--canvas))}.circle-node.active{background:color-mix(in srgb,var(--node-color) 24%,var(--canvas))}.node-info{background:var(--surface)}
+:root[data-theme=light] .circle-node{--node-color:#526174}
+:root[data-theme=light] .circle-node[data-kind=movie]{--node-color:#2858a0}
+:root[data-theme=light] .circle-node[data-kind=tv],:root[data-theme=light] .circle-node[data-kind=GENRE]{--node-color:#7042a2}
+:root[data-theme=light] .circle-node[data-kind=book]{--node-color:#176b52}
+:root[data-theme=light] .circle-node[data-kind=PERSON],:root[data-theme=light] .circle-node[data-kind=ERA]{--node-color:#86591d}
+:root[data-theme=light] .circle-node[data-kind=TOPIC],:root[data-theme=light] .circle-node[data-kind=KEYWORD],:root[data-theme=light] .circle-node[data-kind=CONCEPT]{--node-color:#176b78}
+.graph-canvas .react-flow__controls{background:var(--surface);border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.graph-canvas .react-flow__controls-button{width:36px;height:36px;padding:8px;background:var(--surface);color:var(--ink);border:0;border-bottom:1px solid var(--border);border-radius:0;display:flex;align-items:center;justify-content:center}
+.graph-canvas .react-flow__controls-button svg{width:18px;height:18px;max-width:18px;max-height:18px;fill:currentColor}
+.graph-canvas .react-flow__controls-button:hover{background:var(--selected)}

@@ -20,3 +20,7 @@
 .workspace-exploring .graph-canvas{flex:1;min-height:0;height:auto}
 .workspace-exploring .path-bar{max-height:24dvh;overflow:auto;padding:8px 12px}
 @media(max-width:760px),(max-height:520px){.workspace-exploring{height:auto;min-height:100dvh;padding:12px}.workspace-exploring .graph-canvas{flex:none;height:clamp(260px,55dvh,600px)}.workspace-exploring .path-bar{max-height:none}}
+
+.header-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.theme-toggle{font-size:14px;white-space:nowrap}.workspace-header h1{font-size:30px}.workspace-exploring .workspace-header h1{font-size:24px}.workspace-exploring .workspace-header p,.graph-heading span,.graph-heading label,.graph-status{font-size:15px}.workspace-exploring .graph-heading h2{font-size:20px}.path-bar button[aria-current=step]{background:var(--selected);color:var(--ink)}.detail-explore{color:var(--accent-ink)}
+
+ .synapse-home{width:min(760px,100%);margin:clamp(60px,17vh,180px) auto 40px}.synapse-brand{text-align:center;margin-bottom:32px}.synapse-brand h2{font-size:clamp(36px,7vw,84px);letter-spacing:.12em;line-height:1.1;margin:0 0 10px;color:var(--ink)}.synapse-brand span{font-size:17px;letter-spacing:.32em;color:var(--accent);font-weight:650}.graph-heading span,.graph-heading label,.graph-status,.theme-toggle{font-size:17px}.workspace-exploring .workspace-header h1{font-size:26px}

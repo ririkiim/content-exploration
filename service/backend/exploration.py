@@ -356,7 +356,7 @@ def rank_candidates(candidates, external_user_key, level):
     features = {}
     if active_pool and external_user_key is not None and level > 0:
         profile = build_unified_preference_profile(external_user_key)
-        features = load_candidate_features(active_pool)
+        features = load_candidate_features(active_pool, profile=profile)
     ranked = rerank_candidates(active_pool, profile, features)
     final = select_with_strength(baseline, ranked, level)
     return final, len(active_pool), selection_metrics(baseline, final)
@@ -440,7 +440,8 @@ def enrich_candidates(conn, candidates):
             node["image_source"] = None
             node["has_image"] = False
 
-    return attach_integrated_descriptions(conn, candidates)
+    candidates = attach_integrated_descriptions(conn, candidates)
+    return attach_concept_display_labels(conn, candidates)
 
 
 # =========================================================
@@ -474,30 +475,31 @@ def explore(
                     """
                 )
 
-                path, source_content_type = validate_integrated_path(
-                    conn,
-                    payload.path,
-                )
+                with structured.identity_snapshot(conn):
+                    path, source_content_type = validate_integrated_path(
+                        conn,
+                        payload.path,
+                    )
 
-                external_user_key = None
-                profile_key = resolve_profile_key(request, payload.external_user_key)
-                if profile_key is not None:
-                    with connect(
-                        database_url(role="write"),
-                        row_factory=dict_row
-                    ) as user_conn:
-                        external_user_key = validate_user(
-                            user_conn,
-                            profile_key,
-                        )
+                    external_user_key = None
+                    profile_key = resolve_profile_key(request, payload.external_user_key)
+                    if profile_key is not None:
+                        with connect(
+                            database_url(role="write"),
+                            row_factory=dict_row
+                        ) as user_conn:
+                            external_user_key = validate_user(
+                                user_conn,
+                                profile_key,
+                            )
 
-                visited = normalize_mixed_visited(conn, path, payload.visited_node_keys)
-                candidates = retrieve_integrated_candidates(
-                    conn,
-                    path,
-                    source_content_type,
-                    visited,
-                )
+                    visited = normalize_mixed_visited(conn, path, payload.visited_node_keys)
+                    candidates = retrieve_integrated_candidates(
+                        conn,
+                        path,
+                        source_content_type,
+                        visited,
+                    )
 
     except ValueError as exc:
 
@@ -673,7 +675,7 @@ def rank_integrated_candidates(candidates, external_user_key, level):
 
     if active and external_user_key is not None and level > 0:
         profile = build_unified_preference_profile(external_user_key)
-        features = load_candidate_features(active)
+        features = load_candidate_features(active, profile=profile)
 
     final, baseline_all, metrics = [], [], {}
     for provider, (baseline, pool) in pools.items():
@@ -707,3 +709,34 @@ def attach_integrated_descriptions(conn, candidates):
                 r["short_description"] = descriptions[r["role"]]
 
     return candidates
+
+
+def attach_concept_display_labels(conn, candidates):
+    keys = sorted({
+        c["node"]["key"] for c in candidates
+        if c["node"]["kind"] == "concept"
+    })
+
+    if not keys:
+        return candidates
+
+    rows = conn.execute("""
+        SELECT node_key, original_label, label_ko
+        FROM service_api_v1.concept_display_label
+        WHERE node_key COLLATE "C" = ANY(%s::text[])
+    """, (keys,)).fetchall()
+
+    labels = {r["node_key"]: r for r in rows}
+    result = []
+
+    for c in candidates:
+        node = dict(c["node"])
+        r = labels.get(node["key"])
+
+        if (node["kind"] == "concept" and r
+                and r["original_label"] == node["label"]):
+            node["label"] = r["label_ko"]
+
+        result.append({**c, "node": node})
+
+    return result

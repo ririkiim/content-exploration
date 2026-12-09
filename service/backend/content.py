@@ -143,47 +143,15 @@ def search_contents(
     if not q:
         raise ValueError("Empty search query")
 
-    escaped = escape_like(q)
-
-    # Search lightweight catalogue first;
-    # enrich only the requested page.
     sql = f"""
         WITH matches AS MATERIALIZED (
-            SELECT
-                c.content_id,
-
-                CASE
-                    WHEN lower(c.title) = lower(%s)
-                        THEN 0
-
-                    WHEN lower(c.original_title) = lower(%s)
-                        THEN 1
-
-                    WHEN c.title ILIKE %s ESCAPE '!'
-                        THEN 2
-
-                    ELSE 3
-                END AS match_rank
-
-            FROM service_api_v1.content_search c
-
-            WHERE c.merge_status = 'ACTIVE'
-
-              AND c.content_type IN ('movie', 'tv', 'book')
-
-              AND (
-                  c.title ILIKE %s ESCAPE '!'
-                  OR c.original_title ILIKE %s ESCAPE '!'
-              )
-
-              {"AND c.content_type = %s" if content_type else ""}
-
-            ORDER BY
-                match_rank,
-                c.content_id
-
-            LIMIT %s
-            OFFSET %s
+            SELECT content_id, match_rank
+            FROM service_api_v1.search_content_ids_um_v1(
+                %s::text,
+                %s::text,
+                %s::integer,
+                %s::integer
+            )
         )
 
         SELECT
@@ -192,11 +160,11 @@ def search_contents(
         FROM matches m
 
         JOIN LATERAL (
-                SELECT *
-                FROM service_api_v1.content c
-                WHERE c.content_id = m.content_id
-                OFFSET 0
-            ) s ON TRUE
+            SELECT *
+            FROM service_api_v1.content c
+            WHERE c.content_id = m.content_id
+            OFFSET 0
+        ) s ON TRUE
 
         ORDER BY
             m.match_rank,
@@ -205,19 +173,10 @@ def search_contents(
 
     params = [
         q,
-        q,
-        escaped + "%",
-        "%" + escaped + "%",
-        "%" + escaped + "%",
-    ]
-
-    if content_type:
-        params.append(content_type)
-
-    params.extend([
+        content_type,
         limit + 1,
         offset,
-    ])
+    ]
 
     rows = conn.execute(
         sql,

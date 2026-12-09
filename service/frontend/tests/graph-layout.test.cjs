@@ -2,7 +2,7 @@ const assert=require('node:assert/strict');const path=require('node:path');const
 assert.deepEqual(initialPositions([]),[]);
 const a=initialPositions([{key:'a',provider:'structured'},{key:'b',provider:'structured'},{key:'c',provider:'structured'}]);assert.deepEqual(a.map(x=>[x.x,x.y]),[[-170,-294],[-340,0],[-170,294]]);
 const b=initialPositions([{key:'a',provider:'context'}]);assert.equal(b[0].x,340);assert.equal(b[0].y,0);
-assert.throws(()=>initialPositions([{key:'a',provider:'structured'},{key:'a',provider:'context'}]));assert.throws(()=>initialPositions([{key:'a',provider:'unknown'}]));assert.equal(relationLabel([{role_label:'감독'},{role_label:'각본가'},{role_label:'감독'}]),'감독·각본가');assert.equal(relationLabel([]),'');assert.equal(Math.round(NODE_SIZE*INITIAL_ZOOM),108);assert.ok(a[1].y-a[0].y>NODE_SIZE);console.log('PASS: 9 graph layout checks');
+assert.throws(()=>initialPositions([{key:'a',provider:'structured'},{key:'a',provider:'context'}]));assert.throws(()=>initialPositions([{key:'a',provider:'unknown'}]));assert.equal(relationLabel([{role_label:'감독'},{role_label:'각본가'},{role_label:'감독'}]),'감독·각본가');assert.equal(relationLabel([]),'');assert.equal(Math.round(NODE_SIZE*INITIAL_ZOOM),126);assert.ok(a[1].y-a[0].y>NODE_SIZE);console.log('PASS: 9 graph layout checks');
 
 assert.equal(relationLabel([{role_label:'연출 작품'},{role_label:'각본 작품'}]),'연출·각본 작품');
 const occupied=[{x:0,y:0}];for(let i=0;i<149;i++){const p=radialPosition(occupied[0],occupied);assert.ok(occupied.every(n=>Math.hypot(n.x-p.x,n.y-p.y)>=210));occupied.push(p)}

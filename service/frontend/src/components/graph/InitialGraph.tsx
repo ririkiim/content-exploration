@@ -29,7 +29,7 @@ function Radial({id,data,label,style,interactionWidth}:EdgeProps<RadialEdge>){
   let angle=Math.atan2(ty-sy,tx-sx)*180/Math.PI
   if(angle>90)angle-=180
   if(angle< -90)angle+=180
-  return <><BaseEdge id={id} path={`M ${sx} ${sy} L ${tx} ${ty}`} style={style} interactionWidth={interactionWidth}/>{label&&<text transform={`translate(${x} ${y}) rotate(${angle})`} y={17} textAnchor="middle" fontSize={16} fontWeight={style?.strokeWidth===3?700:400} fill={style?.strokeWidth===3?'#c6d9ff':'#a4aab6'} stroke="#090a0d" strokeWidth={3} paintOrder="stroke" pointerEvents="none">{label}</text>}</>
+  return <><BaseEdge id={id} path={`M ${sx} ${sy} L ${tx} ${ty}`} style={style} interactionWidth={interactionWidth}/>{label&&<text transform={`translate(${x} ${y}) rotate(${angle})`} y={17} textAnchor="middle" fontSize={18} fontWeight={style?.strokeWidth===3?700:400} fill={style?.strokeWidth===3?'var(--edge-label-active)':'var(--edge-label)'} stroke="var(--canvas)" strokeWidth={3} paintOrder="stroke" pointerEvents="none">{label}</text>}</>
 }
 const edgeTypes={radial:Radial}
 type Props={showLabels:boolean;focusRequest:{key:string;serial:number};session:Session;onSelect:(key:string)=>void;onPaneClick:()=>void;onInfo:(key:string)=>void}
@@ -69,8 +69,8 @@ function Graph({showLabels,focusRequest,session,onSelect,onPaneClick,onInfo}:Pro
     if(!sourceNode||!targetNode)return []
     const side=(session.nodes[e.target]?.x??0)<(session.nodes[e.source]?.x??0)?'left':'right'
     const index=session.active.nodes.indexOf(e.source), active=index>=0&&session.active.nodes[index+1]===e.target
-    return {id:e.id,source:e.source,target:e.target,sourceHandle:side,targetHandle:side==='left'?'right':'left',type:'radial',data:{points:edgeEndpoints(sourceNode,targetNode)},label:showLabels||hover===e.id?e.label:undefined,ariaLabel:e.label,interactionWidth:24,labelStyle:{fontSize:18},labelBgPadding:[8,5],style:{stroke:active?'#83a9ef':'#626b7a',strokeWidth:active?3:2}}
+    return {id:e.id,source:e.source,target:e.target,sourceHandle:side,targetHandle:side==='left'?'right':'left',type:'radial',data:{points:edgeEndpoints(sourceNode,targetNode)},label:showLabels||hover===e.id?e.label:undefined,ariaLabel:e.label,interactionWidth:24,labelStyle:{fontSize:18},labelBgPadding:[8,5],style:{stroke:active?'var(--edge-active)':'var(--edge)',strokeWidth:active?3:2}}
   })
-  return <div className="graph-canvas" ref={canvas}><ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onNodeClick={(_,node)=>onSelect(node.id)} onPaneClick={onPaneClick} onEdgeMouseEnter={(_,edge)=>setHover(edge.id)} onEdgeMouseLeave={()=>setHover(null)} nodesConnectable={false} nodesDraggable={false} elementsSelectable={false} zoomOnDoubleClick={false} minZoom={.2} maxZoom={2}><Background color="#30343e"/><Controls showInteractive={false}/></ReactFlow></div>
+  return <div className="graph-canvas" ref={canvas}><ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onNodeClick={(_,node)=>onSelect(node.id)} onPaneClick={onPaneClick} onEdgeMouseEnter={(_,edge)=>setHover(edge.id)} onEdgeMouseLeave={()=>setHover(null)} nodesConnectable={false} nodesDraggable={false} elementsSelectable={false} zoomOnDoubleClick={false} minZoom={.2} maxZoom={2}><Background color="var(--dot)"/><Controls showInteractive={false}/></ReactFlow></div>
 }
 export default function InitialGraph(props:Props){return <ReactFlowProvider><Graph {...props}/></ReactFlowProvider>}
