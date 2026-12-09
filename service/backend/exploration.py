@@ -1,7 +1,8 @@
 
 from importlib import import_module
 from threading import Lock
-from time import monotonic
+from time import monotonic, perf_counter
+import sys
 from typing import Any, Annotated
 import logging
 
@@ -629,16 +630,24 @@ def retrieve_integrated_candidates(conn, path, source_content_type, visited):
         conn, structured_path, source_content_type, structured_visited
     ) if regular(path[-1]) else []
 
+    expandability_cache = {}
+    phase = perf_counter()
     cc = cp.get_contextual_candidates(
-        conn, path, visited, source_content_type
+        conn, path, visited, source_content_type,
+        expandability_cache=expandability_cache
     )
 
+    print(f"[PHASE] contextual_provider: {perf_counter()-phase:.4f}s | candidates={len(cc)}", file=sys.stderr, flush=True)
     candidates = sc + cc
+    phase = perf_counter()
     expandable = cp.contextual_expandable_keys(
-        conn, [c["node"]["key"] for c in candidates],
-        set(path) | set(visited)
+        conn, [c["node"]["key"] for c in candidates
+               if not c.get("is_expandable", False)
+               and c["node"].get("entity_type") != "WORK"],
+        set(path) | set(visited), cache=expandability_cache
     )
 
+    print(f"[PHASE] contextual_expandability: {perf_counter()-phase:.4f}s", file=sys.stderr, flush=True)
     for c in candidates:
         node = c["node"]
         key = node["key"]

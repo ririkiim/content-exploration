@@ -89,7 +89,7 @@ def entity_next_types(conn, root_ids, visited_c):
     if not pairs:
         return result
 
-    rows = conn.execute("""
+    data = rows(conn, """
         WITH members AS (
             SELECT * FROM unnest(
                 %s::bigint[], %s::bigint[]
@@ -111,9 +111,9 @@ def entity_next_types(conn, root_ids, visited_c):
         [x[0] for x in pairs],
         [x[1] for x in pairs],
         list(visited_c)
-    )).fetchall()
+    ), label="entity_next_types")
 
-    for row in rows:
+    for row in data:
         result[row["root_id"]].add(row["content_type"])
     return result
 
@@ -146,18 +146,28 @@ def billing(conn, edges):
            if e["link_role"] == "cast"]
     out = defaultdict(dict)
     if ids:
-        for r in conn.execute("""
+        for r in rows(conn, """
             SELECT content_entity_id, source_name, min(ord) AS ord
             FROM service_api_v1.structured_billing
             WHERE content_entity_id=ANY(%s::bigint[])
             GROUP BY 1,2
-        """, (ids,)):
+        """, (ids,), label="billing"):
             out[r["content_entity_id"]][r["source_name"]] = r["ord"]
     return out
 
 def genre_stats(conn):
-    data=rows(conn, 'WITH edges AS ('+EDGE+" AND ce.link_role='genre') SELECT content_type,root_id,COUNT(DISTINCT content_id) df FROM edges GROUP BY GROUPING SETS ((content_type,root_id),(content_type))", label="genre_stats")
-    return {(x['content_type'],x['root_id']):x['df'] for x in data}
+    data = rows(
+        conn,
+        """
+        SELECT content_type, root_id, df
+        FROM service_api_v1.structured_genre_stats
+        """,
+        label="genre_stats",
+    )
+    return {
+        (x["content_type"], x["root_id"]): x["df"]
+        for x in data
+    }
 
 ORIGINAL_AUTHOR_PENALTY = .20
 
@@ -166,11 +176,11 @@ def original_author_support(conn, edges):
                   if e["link_role"] == "original_author"})
     if not ids:
         return set()
-    return {r["content_entity_id"] for r in conn.execute("""
+    return {r["content_entity_id"] for r in rows(conn, """
         SELECT DISTINCT content_entity_id
         FROM service_api_v1.structured_author_support
         WHERE content_entity_id=ANY(%s::bigint[])
-    """, (ids,))}
+    """, (ids,), label="original_author_support")}
 
 def score(role, direction, order=None, idf=0., expandable=False, cross=False, *, conditional_original_author=False):
     base=(BASE if direction=='content_to_entity' else REVERSE)[role]
@@ -263,7 +273,9 @@ def get_structured_candidates(conn, path, limit=DEFAULT_POOL_LIMIT, stats=None, 
         raise ValueError('Invalid path or limit')
     module = sys.modules[__name__]
     path_len = len(path)
+    phase = perf_counter()
     normalized = normalize_work_keys(conn, module, list(path) + list(visited_node_keys))
+    print(f"[PHASE] structured_normalize: {perf_counter()-phase:.4f}s", file=sys.stderr, flush=True)
     path = normalized[:path_len]
     extra = [parse_path_key(k) for k in normalized[path_len:]]
     parsed = [parse_path_key(k) for k in path]
@@ -291,7 +303,9 @@ def get_structured_candidates(conn, path, limit=DEFAULT_POOL_LIMIT, stats=None, 
         edges=rows(conn,EDGE+' AND ce.entity_id=ANY(%s::bigint[]) AND NOT (ce.content_id=ANY(%s::bigint[]))',(members(conn,[ident])[ident],visited_c), label="entity_to_content_edges")
     virtual = {}
     if forward:
+        phase = perf_counter()
         virtual, hidden = virtual_candidates(conn, module, ident, source_type, edges, visited_c)
+        print(f"[PHASE] virtual_candidates: {perf_counter()-phase:.4f}s", file=sys.stderr, flush=True)
         edges = [e for e in edges if e['link_role']!='represents_work' and e['root_id'] not in hidden]
     if not edges and not virtual: return []
     groups=defaultdict(list)
