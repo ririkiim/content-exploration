@@ -865,10 +865,9 @@ def run_worker(args):
                     job,
 
                     RuntimeError(
-                        result.get(
-                            "error_message",
-                            status,
-                        )
+                        result.get("error_message")
+                        or result.get("error")
+                        or status
                     ),
 
                     run_status=status,
@@ -888,8 +887,27 @@ def run_worker(args):
                     break
 
                 if status == "FAILED":
-                    print("API 실패 원인 확인 필요")
-                    break
+                    error_message = str(
+                        result.get("error_message")
+                        or result.get("error")
+                        or ""
+                    )
+
+                    is_local_file_error = (
+                        error_message.startswith("PermissionError:")
+                        and "[WinError 5]" in error_message
+                        and ".tmp" in error_message
+                        and "result.json" in error_message
+                    )
+
+                    if is_local_file_error:
+                        print(
+                            "[SKIP] 로컬 결과 파일 저장 오류. "
+                            "다음 콘텐츠 처리 예정"
+                        )
+                    else:
+                        print("API 실패 원인 확인 필요")
+                        break
 
         except KeyboardInterrupt:
 

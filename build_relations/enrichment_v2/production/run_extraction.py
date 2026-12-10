@@ -16,9 +16,12 @@ from build_relations.enrichment_v2.validator_v32 import (
 
 ROOT = Path(__file__).resolve().parents[3]
 
-OUTPUT_ROOT = (
-    ROOT / "data/enrichment/production/extraction"
-)
+OUTPUT_ROOT = Path(
+    os.getenv(
+        "ENRICHMENT_OUTPUT_ROOT",
+        str(ROOT / "data/enrichment/production/extraction"),
+    )
+).resolve()
 
 import os
 

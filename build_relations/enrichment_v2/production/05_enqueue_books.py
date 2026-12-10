@@ -1,6 +1,7 @@
 import argparse
 import os
 import sys
+import time
 
 from pathlib import Path
 from collections import Counter
@@ -123,7 +124,7 @@ def get_config(cur, config_id):
     return row
 
 
-def select_candidates(cur, args):
+def select_candidates_original(cur, args):
     sql = BASE_SQL.format(target="TRUE")
 
     target_groups = {
@@ -201,6 +202,100 @@ def select_candidates(cur, args):
             FROM enrichment.content_input i
             WHERE i.content_id = b.content_id
         )
+        """
+        cur.execute(
+            sql + ORDER_SQL,
+            (args.limit,),
+        )
+
+    return cur.fetchall()
+
+
+def select_candidates_optimized(cur, args):
+    sql = BASE_SQL.format(target="TRUE").replace(
+        "      AND content_policy_v1.is_eligible(\n          c.content_id, 'enrichment'\n      )\n", ""
+    )
+
+    target_groups = {
+        "book-original": "ORIGINAL",
+        "book-fiction": "FICTION",
+        "book-nonfiction": "NONFICTION",
+        "book-other": "OTHER",
+    }
+
+    group = target_groups.get(args.target)
+
+    if group:
+        sql += f"""
+        , selected_base AS (
+            SELECT * FROM base
+            WHERE book_type = '{group}'
+        )
+        """
+    else:
+        sql += """
+        , selected_base AS (
+            SELECT * FROM base
+        )
+        """
+
+    if args.stage == "extraction":
+        sql += """
+        , candidates AS MATERIALIZED (
+            SELECT DISTINCT ON (b.content_id)
+                b.*,
+                i.input_id,
+                i.wiki_chars
+            FROM selected_base b
+            JOIN enrichment.content_input i
+                USING (content_id)
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM enrichment.content_input ci
+                JOIN enrichment.extraction_job j
+                    USING (input_id)
+                WHERE ci.content_id = b.content_id
+                  AND j.config_id = %s
+            )
+            AND NOT EXISTS (
+                SELECT 1
+                FROM enrichment.preparation_job p
+                WHERE p.content_id = b.content_id
+                  AND p.status IN (
+                      'PENDING', 'RUNNING', 'RETRY'
+                  )
+            )
+            ORDER BY
+                b.content_id,
+                i.wiki_chars DESC NULLS LAST,
+                i.input_id DESC
+        )
+        SELECT * FROM candidates
+        WHERE content_policy_v1.is_eligible(content_id, 'enrichment')
+        """
+        cur.execute(
+            sql + ORDER_SQL,
+            (args.config_id, args.limit),
+        )
+
+    else:
+        sql += """
+        , candidates AS MATERIALIZED (
+        SELECT b.*
+        FROM selected_base b
+        WHERE NOT EXISTS (
+            SELECT 1
+            FROM enrichment.preparation_job p
+            WHERE p.content_id = b.content_id
+        )
+        AND NOT EXISTS (
+            SELECT 1
+            FROM enrichment.content_input i
+            WHERE i.content_id = b.content_id
+        )
+        )
+        SELECT * FROM candidates
+        WHERE content_policy_v1.is_eligible(content_id, 'enrichment')
         """
         cur.execute(
             sql + ORDER_SQL,
@@ -307,7 +402,12 @@ def main():
         action="store_true",
     )
 
+    parser.add_argument("--optimized", action="store_true")
+    parser.add_argument("--compare", action="store_true")
+
     args = parser.parse_args()
+    if args.compare and (args.run or args.optimized):
+        parser.error("--compare is read-only and cannot be combined with --run or --optimized")
 
     if args.limit <= 0:
         parser.error("--limit must be positive")
@@ -325,7 +425,9 @@ def main():
     ) as conn:
         with conn.cursor() as cur:
 
-            if not args.run:
+            if args.compare:
+                cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            elif not args.run:
                 cur.execute("SET TRANSACTION READ ONLY")
             else:
                 cur.execute(
@@ -336,7 +438,22 @@ def main():
                 config = get_config(cur, args.config_id)
                 print("Config:", config)
 
-            rows = select_candidates(cur, args)
+            if args.compare:
+                timings = {}
+                results = {}
+                for name, selector in (("original", select_candidates_original),
+                                       ("optimized", select_candidates_optimized)):
+                    started = time.perf_counter()
+                    results[name] = selector(cur, args)
+                    timings[name] = time.perf_counter() - started
+                    print(f"{name}: {len(results[name])} rows, {timings[name]:.3f}s", flush=True)
+                if results["original"] != results["optimized"]:
+                    raise RuntimeError("Candidate comparison FAILED")
+                print("Candidate comparison: PASS")
+                print("No DB changes / No LLM calls")
+                return
+            selector = select_candidates_optimized if args.optimized else select_candidates_original
+            rows = selector(cur, args)
 
             print("Stage:", args.stage)
             print("Target:", args.target)
