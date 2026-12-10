@@ -96,9 +96,11 @@ SELECT
     d.canonical_label,
     false,
     false
-FROM dictionary_v2.era_node_v1 d
-JOIN enrichment.era_incremental_node_v1 n
-    ON n.era_code = d.era_code
+FROM enrichment.era_incremental_node_v1 n
+CROSS JOIN LATERAL jsonb_populate_record(
+    NULL::dictionary_v2.era_node_v1,
+    n.payload
+) d
 LEFT JOIN before_era b
     ON b.era_code = d.era_code
 WHERE b.era_code IS NULL
@@ -166,6 +168,7 @@ LEFT JOIN before_decisions d
    AND d.target_key = e.era_key
 WHERE b.source_key IS NULL
   AND d.source_key IS NULL
+  AND content_policy_v1.is_eligible(m.content_id, 'serving')
 GROUP BY
     c.content_key,
     e.era_key,
