@@ -1,7 +1,8 @@
 
 from importlib import import_module
 from threading import Lock
-from time import monotonic
+from time import monotonic, perf_counter
+import sys
 from typing import Any, Annotated
 import logging
 
@@ -12,6 +13,7 @@ from psycopg.rows import dict_row
 from service.personalization.db import database_url
 from psycopg_pool import PoolTimeout
 
+from service.backend.onboarding import resolve_profile_key
 from service.backend.content import FIELDS, clean_image
 from service.rag.short_description import attach_short_descriptions
 from service.common.work_identity import normalize_work_keys, virtual_pairs
@@ -355,7 +357,7 @@ def rank_candidates(candidates, external_user_key, level):
     features = {}
     if active_pool and external_user_key is not None and level > 0:
         profile = build_unified_preference_profile(external_user_key)
-        features = load_candidate_features(active_pool)
+        features = load_candidate_features(active_pool, profile=profile)
     ranked = rerank_candidates(active_pool, profile, features)
     final = select_with_strength(baseline, ranked, level)
     return final, len(active_pool), selection_metrics(baseline, final)
@@ -474,29 +476,31 @@ def explore(
                     """
                 )
 
-                path, source_content_type = validate_integrated_path(
-                    conn,
-                    payload.path,
-                )
+                with structured.identity_snapshot(conn):
+                    path, source_content_type = validate_integrated_path(
+                        conn,
+                        payload.path,
+                    )
 
-                external_user_key = None
-                if payload.external_user_key is not None:
-                    with connect(
-                        database_url(role="write"),
-                        row_factory=dict_row
-                    ) as user_conn:
-                        external_user_key = validate_user(
-                            user_conn,
-                            payload.external_user_key,
-                        )
+                    external_user_key = None
+                    profile_key = resolve_profile_key(request, payload.external_user_key)
+                    if profile_key is not None:
+                        with connect(
+                            database_url(role="write"),
+                            row_factory=dict_row
+                        ) as user_conn:
+                            external_user_key = validate_user(
+                                user_conn,
+                                profile_key,
+                            )
 
-                visited = normalize_mixed_visited(conn, path, payload.visited_node_keys)
-                candidates = retrieve_integrated_candidates(
-                    conn,
-                    path,
-                    source_content_type,
-                    visited,
-                )
+                    visited = normalize_mixed_visited(conn, path, payload.visited_node_keys)
+                    candidates = retrieve_integrated_candidates(
+                        conn,
+                        path,
+                        source_content_type,
+                        visited,
+                    )
 
     except ValueError as exc:
 
@@ -626,16 +630,24 @@ def retrieve_integrated_candidates(conn, path, source_content_type, visited):
         conn, structured_path, source_content_type, structured_visited
     ) if regular(path[-1]) else []
 
+    expandability_cache = {}
+    phase = perf_counter()
     cc = cp.get_contextual_candidates(
-        conn, path, visited, source_content_type
+        conn, path, visited, source_content_type,
+        expandability_cache=expandability_cache
     )
 
+    print(f"[PHASE] contextual_provider: {perf_counter()-phase:.4f}s | candidates={len(cc)}", file=sys.stderr, flush=True)
     candidates = sc + cc
+    phase = perf_counter()
     expandable = cp.contextual_expandable_keys(
-        conn, [c["node"]["key"] for c in candidates],
-        set(path) | set(visited)
+        conn, [c["node"]["key"] for c in candidates
+               if not c.get("is_expandable", False)
+               and c["node"].get("entity_type") != "WORK"],
+        set(path) | set(visited), cache=expandability_cache
     )
 
+    print(f"[PHASE] contextual_expandability: {perf_counter()-phase:.4f}s", file=sys.stderr, flush=True)
     for c in candidates:
         node = c["node"]
         key = node["key"]
@@ -672,7 +684,7 @@ def rank_integrated_candidates(candidates, external_user_key, level):
 
     if active and external_user_key is not None and level > 0:
         profile = build_unified_preference_profile(external_user_key)
-        features = load_candidate_features(active)
+        features = load_candidate_features(active, profile=profile)
 
     final, baseline_all, metrics = [], [], {}
     for provider, (baseline, pool) in pools.items():

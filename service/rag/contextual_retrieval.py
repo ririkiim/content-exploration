@@ -12,7 +12,7 @@ def load_selected_contextual_edges(conn, left, right, edge_ids):
 
     for view, basis in (
         ("semantic_edge", "semantic_association"),
-        ("temporal_candidate_edge", "approved_temporal_background"),
+        ("temporal_exploration_edge", "approved_temporal_background"),
         ("topic_candidate_edge", "topic_similarity_candidate"),
         ("topic_concept_fallback", "semantic_association"),
     ):
