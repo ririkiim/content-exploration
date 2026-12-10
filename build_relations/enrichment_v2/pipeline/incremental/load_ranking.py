@@ -4,7 +4,10 @@ import json
 from pathlib import Path
 
 from psycopg.rows import tuple_row
-from sync_extraction import connect_local
+if __package__:
+    from .sync_extraction import connect_local
+else:
+    from sync_extraction import connect_local
 
 p = argparse.ArgumentParser()
 p.add_argument("artifact_dir", type=Path)
