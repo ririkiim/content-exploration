@@ -45,6 +45,10 @@ class UncertainExecutionError(Exception):
     pass
 
 
+class PreviousExecutionUncertain(UncertainExecutionError):
+    pass
+
+
 def require(condition, message):
 
     if not condition:
@@ -309,7 +313,7 @@ def execute_extraction(job):
             "STARTED", "UNKNOWN"
         ):
 
-            raise UncertainExecutionError(
+            raise PreviousExecutionUncertain(
                 f"이전 실행 확인 필요: {path}"
             )
 

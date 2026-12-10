@@ -36,6 +36,8 @@ from run_extraction import (
     CONFIG_HASH,
 )
 
+from run_extraction import PreviousExecutionUncertain
+
 from build_relations.enrichment_v2.production.content_policy_guard import require_eligible, ContentPolicyDenied
 
 
@@ -939,6 +941,16 @@ def run_worker(args):
 
             stats["POLICY_SKIPPED"] += 1
             print("POLICY_SKIPPED", str(error))
+            continue
+
+        except PreviousExecutionUncertain as error:
+            fail_job(
+                job,
+                error,
+                run_status="UNKNOWN",
+            )
+            stats["UNKNOWN"] += 1
+            print("[SKIP]", error)
             continue
 
         except UncertainExecutionError as error:
