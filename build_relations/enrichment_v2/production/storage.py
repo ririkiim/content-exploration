@@ -254,6 +254,10 @@ def save_input(cur, record):
 # 04. 추출 작업 등록
 # ============================================================
 
+class ActiveReleaseExists(RuntimeError):
+    pass
+
+
 def get_or_create_job(
     cur,
     input_id,
@@ -261,6 +265,62 @@ def get_or_create_job(
 ):
 
     require_input_eligible(cur, input_id)
+
+    cur.execute(
+        '''
+        SELECT content_id
+        FROM enrichment.content_input
+        WHERE input_id = %s
+        ''',
+        (input_id,),
+    )
+    content_id = cur.fetchone()["content_id"]
+
+    cur.execute(
+        '''
+        SELECT pg_advisory_xact_lock(
+            hashtextextended(
+                'enrichment.extraction.content:' || %s::text,
+                0
+            )
+        )
+        ''',
+        (content_id,),
+    )
+
+    cur.execute(
+        '''
+        SELECT 1
+        FROM enrichment.content_release
+        WHERE content_id = %s
+          AND is_current
+        ''',
+        (content_id,),
+    )
+
+    if cur.fetchone():
+        return None
+
+    cur.execute(
+        '''
+        SELECT j.*
+        FROM enrichment.extraction_job j
+        JOIN enrichment.content_input i USING (input_id)
+        WHERE i.content_id = %s
+          AND j.status IN ('PENDING', 'RUNNING', 'RETRY')
+        ORDER BY
+            CASE WHEN j.status = 'RUNNING' THEN 0 ELSE 1 END,
+            j.job_id
+        LIMIT 1
+        FOR UPDATE OF j
+        ''',
+        (content_id,),
+    )
+
+    existing = cur.fetchone()
+
+    if existing:
+        return existing
 
     cur.execute(
         """
@@ -459,7 +519,7 @@ def publish_release(
             return current["release_id"]
 
         if not replace_current:
-            raise RuntimeError(
+            raise ActiveReleaseExists(
                 "다른 활성 Release 존재. "
                 "자동 덮어쓰기 금지"
             )

@@ -84,7 +84,7 @@ WITH base AS (
           JOIN enrichment.extraction_job j
             USING (input_id)
           WHERE i.content_id = c.content_id
-            AND j.status IN ('SUCCESS', 'RUNNING')
+            AND j.status IN ('SUCCESS', 'RUNNING', 'PENDING', 'RETRY')
       )
 )
 """

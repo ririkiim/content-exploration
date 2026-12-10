@@ -390,6 +390,7 @@ def complete_job(job, prepared, config_id):
 
             extraction_job_id = (
                 extraction_job["job_id"]
+                if extraction_job is not None else None
             )
 
             # --------------------------------------------
@@ -427,8 +428,18 @@ def complete_job(job, prepared, config_id):
                     prepared["wiki_result"]
                 ),
 
-                "extraction_job_id": (
-                    extraction_job_id
+                "extraction_job_id": extraction_job_id,
+                "extraction_dispatch": (
+                    "ALREADY_RELEASED"
+                    if extraction_job is None else "LINKED"
+                ),
+                "extraction_config_id": (
+                    extraction_job["config_id"]
+                    if extraction_job is not None else None
+                ),
+                "extraction_input_id": (
+                    extraction_job["input_id"]
+                    if extraction_job is not None else None
                 ),
             }
 

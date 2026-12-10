@@ -37,6 +37,7 @@ from run_extraction import (
 )
 
 from run_extraction import PreviousExecutionUncertain
+from storage import ActiveReleaseExists
 
 from build_relations.enrichment_v2.production.content_policy_guard import require_eligible, ContentPolicyDenied
 
@@ -500,7 +501,7 @@ def fail_job(
                 else "FAILED"
             )
 
-            if isinstance(error, ContentPolicyDenied):
+            if isinstance(error, (ContentPolicyDenied, ActiveReleaseExists)):
                 job_status = "SKIPPED"
 
             raw_response = result.get(
@@ -826,6 +827,21 @@ def run_worker(args):
                 with policy_conn.cursor() as policy_cur:
                     require_eligible(policy_cur, job['content_id'])
 
+                    policy_cur.execute(
+                        '''
+                        SELECT 1
+                        FROM enrichment.content_release
+                        WHERE content_id = %s
+                          AND is_current
+                        ''',
+                        (job["content_id"],),
+                    )
+
+                    if policy_cur.fetchone():
+                        raise ActiveReleaseExists(
+                            "ALREADY_RELEASED"
+                        )
+
             bundle = execute_extraction(
                 job
             )
@@ -941,6 +957,18 @@ def run_worker(args):
 
             stats["POLICY_SKIPPED"] += 1
             print("POLICY_SKIPPED", str(error))
+            continue
+
+        except ActiveReleaseExists as error:
+            fail_job(
+                job,
+                error,
+                run_status="FAILED",
+                bundle=bundle,
+                allow_retry=False,
+            )
+            stats["RELEASE_SKIPPED"] += 1
+            print("RELEASE_SKIPPED", str(error))
             continue
 
         except PreviousExecutionUncertain as error:
