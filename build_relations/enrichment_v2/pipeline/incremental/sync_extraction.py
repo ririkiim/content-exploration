@@ -226,9 +226,8 @@ def sync(conn, snapshot, commit):
                OR (
                    t.config_id IS DISTINCT FROM s.config_id
                    AND NOT (
-                       t.config_id=1
-                       AND s.config_id=5
-                       AND t.status='PENDING'
+                       t.status='PENDING'
+                       AND s.attempt_count > 0
                        AND t.attempt_count=0
                        AND s.status='SUCCESS'
                        AND NOT EXISTS (
