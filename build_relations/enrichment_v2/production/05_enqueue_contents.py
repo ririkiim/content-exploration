@@ -8,6 +8,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from build_relations.enrichment_v2.production.content_policy_guard import require_eligible
+from build_relations.enrichment_v2.production.queue_write import bulk_enqueue
 
 
 # ============================================================
@@ -179,6 +180,12 @@ SELECT
 
     EXISTS (
         SELECT 1
+        FROM enrichment.preparation_job pj
+        WHERE pj.content_id = b.content_id
+    ) AS has_preparation_history,
+
+    EXISTS (
+        SELECT 1
         FROM enrichment.content_input ci
 
         JOIN enrichment.extraction_job ej
@@ -318,6 +325,10 @@ def select_candidates(rows, args):
             skipped["EXTRACTION_EXISTS"] += 1
             continue
 
+        if getattr(args, "new_only", False) and row["has_preparation_history"]:
+            skipped["PREPARATION_HISTORY_EXISTS"] += 1
+            continue
+
         group = row["priority_group"]
 
         if group == "HOLD":
@@ -431,7 +442,14 @@ def main():
         action="store_true",
     )
 
+
+    parser.add_argument("--bulk", action="store_true")
+    parser.add_argument("--new-only", action="store_true")
+
     args = parser.parse_args()
+
+    if args.bulk and not args.run:
+        parser.error("--bulk requires --run")
 
     if (
         args.limit is not None
@@ -539,42 +557,68 @@ def main():
 
                 return
 
-            stats = Counter()
+            if args.bulk:
+                payload = [
+                    {
+                        "content_id": row["content_id"],
+                        "priority": row["priority"],
+                        "priority_group": row["priority_group"],
+                        "trigger_source": args.trigger,
+                        "wiki_policy": row["wiki_policy"],
+                        "audit_payload": {
+                            "classification_version": "initial-priority-v1",
+                            "description_chars": row["description_chars"],
+                            "existing_topic_count": row["topic_count"],
+                            "has_lookup_id": row["has_lookup_id"],
+                        },
+                    }
+                    for row in candidates
+                ]
 
-            for row in candidates:
-
-                status = enqueue_content(
+                stats = bulk_enqueue(
                     cur,
-
-                    content_id=row["content_id"],
-
-                    priority=row["priority"],
-
-                    priority_group=(
-                        row["priority_group"]
-                    ),
-
-                    trigger_source=args.trigger,
-
-                    wiki_policy=row["wiki_policy"],
-
-                    audit_payload={
-                        "classification_version": (
-                            "initial-priority-v1"
-                        ),
-                        "description_chars": (
-                            row["description_chars"]
-                        ),
-                        "existing_topic_count": (
-                            row["topic_count"]
-                        ),
-                        "has_lookup_id": (
-                            row["has_lookup_id"]
-                        ),
-                    },
+                    payload,
+                    "preparation",
+                    promote_priority=True,
                 )
 
-                stats[status] += 1
+            else:
+                stats = Counter()
+
+                for row in candidates:
+
+                    status = enqueue_content(
+                        cur,
+
+                        content_id=row["content_id"],
+
+                        priority=row["priority"],
+
+                        priority_group=(
+                            row["priority_group"]
+                        ),
+
+                        trigger_source=args.trigger,
+
+                        wiki_policy=row["wiki_policy"],
+
+                        audit_payload={
+                            "classification_version": (
+                                "initial-priority-v1"
+                            ),
+                            "description_chars": (
+                                row["description_chars"]
+                            ),
+                            "existing_topic_count": (
+                                row["topic_count"]
+                            ),
+                            "has_lookup_id": (
+                                row["has_lookup_id"]
+                            ),
+                        },
+                    )
+
+                    stats[status] += 1
 
     print("\n=== QUEUE 등록 결과 ===")
     print(dict(stats))

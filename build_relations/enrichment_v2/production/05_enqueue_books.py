@@ -18,6 +18,8 @@ from build_relations.enrichment_v2.production.content_policy_guard import (
     require_eligible,
 )
 
+from build_relations.enrichment_v2.production.queue_write import bulk_enqueue
+
 TARGETS = (
     "book",
     "book-original",
@@ -405,7 +407,13 @@ def main():
     parser.add_argument("--optimized", action="store_true")
     parser.add_argument("--compare", action="store_true")
 
+
+    parser.add_argument("--bulk", action="store_true")
+
     args = parser.parse_args()
+
+    if args.bulk and not args.run:
+        parser.error("--bulk requires --run")
     if args.compare and (args.run or args.optimized):
         parser.error("--compare is read-only and cannot be combined with --run or --optimized")
 
@@ -476,17 +484,53 @@ def main():
                 print("No LLM calls")
                 return
 
-            inserted = 0
+            if args.bulk:
+                payload = []
 
-            for row in rows:
-                if args.stage == "extraction":
-                    inserted += enqueue_extraction(
-                        cur, row, args.config_id
-                    )
-                else:
-                    inserted += enqueue_preparation(
-                        cur, row
-                    )
+                for row in rows:
+                    if args.stage == "extraction":
+                        payload.append({
+                            "content_id": row["content_id"],
+                            "input_id": row["input_id"],
+                            "config_id": args.config_id,
+                        })
+                    else:
+                        priority, group = PRIORITIES[row["book_type"]]
+
+                        payload.append({
+                            "content_id": row["content_id"],
+                            "priority": priority,
+                            "priority_group": group,
+                            "trigger_source": "INITIAL_BATCH",
+                            "wiki_policy": (
+                                "AUTO"
+                                if row["book_type"] == "ORIGINAL"
+                                else "DB_ONLY"
+                            ),
+                            "audit_payload": {
+                                "classification_version": "book-queue-v1",
+                                "book_type": row["book_type"],
+                            },
+                        })
+
+                stats = bulk_enqueue(
+                    cur, payload, args.stage
+                )
+
+                inserted = stats["INSERTED"]
+
+            else:
+                inserted = 0
+
+                for row in rows:
+                    if args.stage == "extraction":
+                        inserted += enqueue_extraction(
+                            cur, row, args.config_id
+                        )
+                    else:
+                        inserted += enqueue_preparation(
+                            cur, row
+                        )
 
             print("Inserted:", inserted)
             print("Skipped:", len(rows) - inserted)
