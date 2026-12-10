@@ -5,8 +5,14 @@ import tempfile
 from pathlib import Path
 from collections import Counter
 
-from prepare_b04_evidence import BASE, read, rows, sha, write
-from rank_b04_evidence import pair_key
+if __package__:
+    from .prepare_b04_evidence import BASE, read, rows, sha, write
+else:
+    from prepare_b04_evidence import BASE, read, rows, sha, write
+if __package__:
+    from .rank_b04_evidence import pair_key
+else:
+    from rank_b04_evidence import pair_key
 
 def verify_cache(base):
     ce = base / "cross_encoder_v1"
@@ -24,9 +30,15 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--snapshot", required=True)
     parser.add_argument("--parent", required=True)
+    parser.add_argument("--parent-candidate-dir", required=True)
     args = parser.parse_args()
 
-    old = BASE / args.parent / "service_topic_candidates_v3"
+    from build_relations.enrichment_v2.pipeline.incremental.parent_context import resolve_final_dir
+
+    old = resolve_final_dir(
+        args.parent,
+        candidate_dir=args.parent_candidate_dir,
+    )
     new = BASE / args.snapshot / "service_topic_candidates_v1"
     out = new.parent / "service_topic_candidates_v2"
     inputs = new / "evidence_inputs_v1"
@@ -36,19 +48,22 @@ def main():
     old_original = old.parent / "service_topic_candidates_v1"
     old_plan, _ = verify_cache(old_original)
 
-    old_summary = read(old / "cross_encoder_v1/summary.json")
+    # Validate the actual parent serving artifact.
+    old_final_plan, old_summary = verify_cache(old)
 
-    assert sha(old / "candidates.jsonl") == (
-        "e2ba2fda5c67438f906cc5d2f996da89eb906f79786f552ea367cef8d17deb01"
+    provenance = read(old / "carry_provenance.json")
+
+    assert provenance["candidate_sha256"] == (
+        old_final_plan["candidate_file_sha256"]
     )
 
-    assert sha(old / "cross_encoder_v1/scored_candidates.jsonl") == (
-        "8eda6e7cb0b95af34efbef02ddccf53101cdde604f98c469f08c5a4e51fa1bfe"
+    assert provenance["score_sha256"] == (
+        old_summary["output_sha256"]
     )
 
-    old_summary["output_sha256"] = sha(
-        old / "cross_encoder_v1/scored_candidates.jsonl"
-    )
+    print("Parent original CE cache: PASS")
+    print("Parent final CE cache: PASS")
+    print("Parent carry provenance: PASS")
 
     new_plan, new_summary = verify_cache(new)
 
@@ -58,7 +73,8 @@ def main():
         "torch_version", "transformers_version",
         "scorer_code_sha256"
     ):
-        assert old_plan[k] == new_plan[k], k
+        assert old_plan[k] == old_final_plan[k], k
+        assert old_final_plan[k] == new_plan[k], k
 
     manifest = read(inputs / "manifest.json")
 

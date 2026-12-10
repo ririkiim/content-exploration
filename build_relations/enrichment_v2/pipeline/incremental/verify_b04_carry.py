@@ -2,9 +2,18 @@ import argparse
 import json
 from collections import Counter
 
-from prepare_b04_evidence import BASE, read, rows, sha, write
-from merge_b04_carry import verify_cache
-from rank_b04_evidence import pair_key
+if __package__:
+    from .prepare_b04_evidence import BASE, read, rows, sha, write
+else:
+    from prepare_b04_evidence import BASE, read, rows, sha, write
+if __package__:
+    from .merge_b04_carry import verify_cache
+else:
+    from merge_b04_carry import verify_cache
+if __package__:
+    from .rank_b04_evidence import pair_key
+else:
+    from rank_b04_evidence import pair_key
 
 def signature(r):
     return tuple(

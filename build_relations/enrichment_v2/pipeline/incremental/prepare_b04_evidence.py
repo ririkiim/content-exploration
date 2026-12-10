@@ -5,8 +5,14 @@ import hashlib
 from pathlib import Path
 from collections import defaultdict, Counter
 
-from sync_extraction import connect_local
-from rank_b04_evidence import normalized_idf, pair_key
+if __package__:
+    from .sync_extraction import connect_local
+else:
+    from sync_extraction import connect_local
+if __package__:
+    from .rank_b04_evidence import normalized_idf, pair_key
+else:
+    from rank_b04_evidence import normalized_idf, pair_key
 
 BASE = Path("data/enrichment/enrichment_v2/embeddings/topics")
 
@@ -95,14 +101,43 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--snapshot", required=True)
     parser.add_argument("--parent", required=True)
+    parser.add_argument("--parent-candidate-dir", required=True)
     parser.add_argument("--b03-policy", type=int, required=True)
     args = parser.parse_args()
 
-    old = BASE / args.parent / "service_topic_candidates_v3"
+    from build_relations.enrichment_v2.pipeline.incremental.parent_context import resolve_final_dir
+
+    old = resolve_final_dir(
+        args.parent,
+        candidate_dir=args.parent_candidate_dir,
+    )
     new = BASE / args.snapshot / "service_topic_candidates_v1"
     out = new / "evidence_inputs_v1"
 
     assert not out.exists(), f"기존 결과 보존: {out}"
+
+    parent_manifest = read(
+        old / "evidence_ranking_v1"
+        / "serving_policy_v1" / "manifest.json"
+    )
+
+    parent_embedding = read(
+        BASE / args.parent / "metadata.json"
+    )
+
+    assert parent_manifest["snapshot_id"] == args.parent
+    assert parent_manifest["candidate_dir"] == old.name
+    assert parent_embedding["snapshot_id"] == args.parent
+
+    parent_policy = parent_manifest["b03_policy"]
+    parent_release = parent_manifest["dictionary_release_id"]
+
+    assert isinstance(parent_policy, int)
+    assert parent_policy > 0
+    assert parent_release == parent_embedding["dictionary_release_id"]
+
+    print("Parent B03 policy:", parent_policy)
+    print("Parent dictionary release:", parent_release)
 
     old_topics = load_topics(args.parent)
     new_topics = load_topics(args.snapshot)
@@ -121,7 +156,7 @@ def main():
         release = release[0][0]
 
         old_concepts = load_concepts(
-            conn, 8, "f98c59fbcdb08092"
+            conn, parent_policy, parent_release
         )
         new_concepts = load_concepts(
             conn, args.b03_policy, release
@@ -262,6 +297,8 @@ def main():
     manifest = {
         "snapshot": args.snapshot,
         "parent": args.parent,
+        "parent_b03_policy": parent_policy,
+        "parent_dictionary_release_id": parent_release,
         "dictionary_release_id": release,
         "b03_policy": args.b03_policy,
         "eligible_topics": len(new_topics),

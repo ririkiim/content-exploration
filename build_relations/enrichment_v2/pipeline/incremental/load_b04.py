@@ -6,8 +6,14 @@ from collections import Counter
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
-from sync_extraction import connect_local
-from prepare_b04_evidence import BASE, read, rows, sha
+if __package__:
+    from .sync_extraction import connect_local
+else:
+    from sync_extraction import connect_local
+if __package__:
+    from .prepare_b04_evidence import BASE, read, rows, sha
+else:
+    from prepare_b04_evidence import BASE, read, rows, sha
 
 SCHEMA = "serving_integration_v1"
 VIEW = f"{SCHEMA}.topic_relation_candidate"

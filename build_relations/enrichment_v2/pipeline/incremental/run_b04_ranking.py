@@ -4,12 +4,24 @@ import tempfile
 from pathlib import Path
 from collections import Counter
 
-from prepare_b04_evidence import BASE, read, rows, sha, write
-from merge_b04_carry import verify_cache
-from rank_b04_evidence import (
-    POLICY, SERVING_POLICY, pair_key,
-    rank_edges, apply_serving_policy
-)
+if __package__:
+    from .prepare_b04_evidence import BASE, read, rows, sha, write
+else:
+    from prepare_b04_evidence import BASE, read, rows, sha, write
+if __package__:
+    from .merge_b04_carry import verify_cache
+else:
+    from merge_b04_carry import verify_cache
+if __package__:
+    from .rank_b04_evidence import (
+        POLICY, SERVING_POLICY, pair_key,
+        rank_edges, apply_serving_policy
+    )
+else:
+    from rank_b04_evidence import (
+        POLICY, SERVING_POLICY, pair_key,
+        rank_edges, apply_serving_policy
+    )
 
 def write_rows(path, data):
     with path.open("w") as f:
