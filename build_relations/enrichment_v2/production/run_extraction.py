@@ -31,7 +31,7 @@ USE_GPT6 = PROFILE == "somsom6"
 USE_OAUTH = PROFILE == "oauth"
 
 CONFIG_HASH = (
-    "bd670a2906909174d19273c9cad575108a6e40e22787f5b05dec576bc27f2edc"
+    __import__("build_relations.enrichment_v2.production.oauth_runner", fromlist=["build_config"]).build_config()["config_hash"]
     if USE_OAUTH
     else "704b285c5185531c0c24318b0a085e2e462a54f886b60bb0158be03650ee7aa0"
     if USE_GPT6

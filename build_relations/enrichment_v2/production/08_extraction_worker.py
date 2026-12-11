@@ -73,7 +73,51 @@ def connect():
 # 02. 작업 선점 및 실행 이력 등록
 # ============================================================
 
-def claim_job(worker_id, target="all"):
+class AlreadyReleasedError(RuntimeError):
+    pass
+
+
+def require_unreleased(cur, content_id):
+    cur.execute(
+        "SELECT 1 FROM enrichment.content_release WHERE content_id = %s AND is_current = TRUE LIMIT 1",
+        (content_id,),
+    )
+    if cur.fetchone() is not None:
+        raise AlreadyReleasedError("Already released; existing release preserved")
+
+
+def get_config_id():
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT config_id FROM enrichment.pipeline_config WHERE config_hash = %s",
+            (CONFIG_HASH,),
+        ).fetchone()
+        if row is None:
+            raise RuntimeError("Config not registered")
+        return row["config_id"]
+
+
+def skip_released_jobs(config_id, target):
+    # Only unowned queue entries for the selected config and target.
+    with connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(f"""
+                UPDATE enrichment.extraction_job ej
+                SET status = 'SKIPPED', worker_id = NULL, lease_until = NULL,
+                    next_retry_at = NULL, last_error = 'Already released', updated_at = NOW()
+                FROM enrichment.content_input ci
+                WHERE ci.input_id = ej.input_id AND ej.config_id = %s
+                  AND ej.status IN ('PENDING', 'RETRY')
+                  AND ej.worker_id IS NULL AND ej.lease_until IS NULL
+                  AND ({target_filter(target, 'ci.content_id')})
+                  AND content_policy_v1.is_eligible(ci.content_id, 'enrichment')
+                  AND EXISTS (SELECT 1 FROM enrichment.content_release r
+                              WHERE r.content_id = ci.content_id AND r.is_current = TRUE)
+                """, (config_id,))
+            return cur.rowcount
+
+
+def claim_job(worker_id, target, config_id):
 
     with connect() as conn:
 
@@ -106,6 +150,11 @@ def claim_job(worker_id, target="all"):
                 )
 
                   AND pc.config_hash = %s
+                  AND ej.config_id = %s
+                  AND NOT EXISTS (
+                      SELECT 1 FROM enrichment.content_release r
+                      WHERE r.content_id = ci.content_id AND r.is_current = TRUE
+                  )
 
                   AND ej.attempt_count
                       < ej.max_attempts
@@ -129,7 +178,7 @@ def claim_job(worker_id, target="all"):
 
                 FOR UPDATE OF ej SKIP LOCKED
                 """,
-                (CONFIG_HASH,),
+                (CONFIG_HASH, config_id),
             )
 
             selected = cur.fetchone()
@@ -287,6 +336,7 @@ def complete_job(job, bundle):
             lock_owned_job(cur, job)
 
             require_eligible(cur, cid)
+            require_unreleased(cur, cid)
 
             # 먼저 실행 상태 SUCCESS 처리
             # 이후 토픽 FK 조건 충족
@@ -498,7 +548,7 @@ def fail_job(
                 else "FAILED"
             )
 
-            if isinstance(error, ContentPolicyDenied):
+            if isinstance(error, (ContentPolicyDenied, AlreadyReleasedError)):
                 job_status = "SKIPPED"
 
             raw_response = result.get(
@@ -656,24 +706,22 @@ def fail_job(
 # 06. 중단된 Worker 확인
 # ============================================================
 
-def recover_expired_jobs():
+def recover_expired_jobs(config_id, target):
 
     with connect() as conn:
 
         with conn.cursor() as cur:
 
             cur.execute(
-                """
-                SELECT job_id, attempt_count
-
-                FROM enrichment.extraction_job
-
-                WHERE status = 'RUNNING'
-
-                  AND lease_until <= NOW()
-
-                FOR UPDATE SKIP LOCKED
-                """
+                f"""
+                SELECT ej.job_id, ej.attempt_count
+                FROM enrichment.extraction_job ej
+                JOIN enrichment.content_input ci ON ci.input_id = ej.input_id
+                WHERE ej.status = 'RUNNING' AND ej.lease_until <= NOW()
+                  AND ej.config_id = %s
+                  AND ({target_filter(target, 'ci.content_id')})
+                FOR UPDATE OF ej SKIP LOCKED
+                """, (config_id,)
             )
 
             jobs = cur.fetchall()
@@ -780,7 +828,8 @@ def run_worker(args):
 
     print("Worker:", worker_id)
 
-    recover_expired_jobs()
+    recover_expired_jobs(args.config_id, args.target)
+    stats["SKIPPED"] += skip_released_jobs(args.config_id, args.target)
 
     while (
         args.limit is None
@@ -788,10 +837,11 @@ def run_worker(args):
         or processed < args.limit
     ):
 
-        job = claim_job(worker_id, args.target)
+        job = claim_job(worker_id, args.target, args.config_id)
 
         if job is None:
 
+            stats["SKIPPED"] += skip_released_jobs(args.config_id, args.target)
             if not args.watch:
 
                 print(
@@ -802,7 +852,7 @@ def run_worker(args):
 
             time.sleep(5)
 
-            recover_expired_jobs()
+            recover_expired_jobs(args.config_id, args.target)
 
             continue
 
@@ -823,6 +873,7 @@ def run_worker(args):
             with connect() as policy_conn:
                 with policy_conn.cursor() as policy_cur:
                     require_eligible(policy_cur, job['content_id'])
+                    require_unreleased(policy_cur, job['content_id'])
 
             bundle = execute_extraction(
                 job
@@ -926,6 +977,14 @@ def run_worker(args):
             )
 
             break
+
+        except AlreadyReleasedError as error:
+
+            fail_job(job, error, run_status="FAILED", bundle=bundle, allow_retry=False)
+            stats["SKIPPED"] += 1
+            consecutive_errors = 0
+            print("SKIPPED:", str(error))
+            continue
 
         except ContentPolicyDenied as error:
 
@@ -1043,6 +1102,8 @@ def main():
         action="store_true",
     )
 
+    parser.add_argument("--config-id", type=int, required=True)
+
     args = parser.parse_args()
 
     if (
@@ -1061,6 +1122,10 @@ def main():
             "--delay는 0 이상이어야 함"
         )
 
+    actual_config_id = get_config_id()
+    if actual_config_id != args.config_id:
+        parser.error(f"Config mismatch: expected {args.config_id}, actual {actual_config_id}; no work claimed")
+    print("Config ID:", actual_config_id)
     print_queue()
 
     if not args.run:
