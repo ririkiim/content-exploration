@@ -42,7 +42,7 @@ def validate_hash(h):
     )
 
 
-def sql_fingerprints(path):
+def _legacy_sql_fingerprints(path):
     """Recover approved final fingerprints from deployment SQL."""
 
     expected = {}
@@ -105,6 +105,95 @@ def sql_fingerprints(path):
     return expected
 
 
+
+def sql_fingerprints(path):
+    """Read legacy and current deployment fingerprint guards."""
+    legacy = _legacy_sql_fingerprints(path)
+
+    if legacy:
+        return legacy
+
+    expected = {}
+    name = None
+    block = []
+    inside_copy = False
+
+    with gzip.open(path, "rt") as f:
+        for line in f:
+            s = line.strip()
+
+            if inside_copy:
+                if s == r"\.":
+                    inside_copy = False
+                continue
+
+            if (
+                re.match(r"^(?:\\copy|COPY)\b", s, re.I)
+                and re.search(r"\bFROM\s+STDIN\b", s, re.I)
+            ):
+                inside_copy = True
+                continue
+
+            match = re.fullmatch(
+                r"\\echo === FINAL VERIFY ([a-z0-9_.]+) ===",
+                s
+            )
+
+            if match:
+                require(name is None, "Unclosed fingerprint guard")
+                name = match.group(1)
+                block = []
+                continue
+
+            if name is None:
+                continue
+
+            block.append(s)
+
+            if s != "$af05$;":
+                continue
+
+            body = " ".join(v for v in block if v)
+
+            values = re.findall(
+                r"\)\)\s*=\s*'([0-9a-f]{32})'",
+                body
+            )
+
+            relation = ".".join(
+                '"' + part + '"'
+                for part in name.split(".")
+            )
+
+            require(len(values) == 1,
+                    f"Invalid fingerprint guard: {name}")
+
+            require(
+                "md5(to_jsonb(t)::text)" in body
+                and 'ORDER BY h COLLATE "C"' in body
+                and f"FROM {relation} t" in body
+                and re.search(r"SELECT count\(\*\) = \d+", body)
+                and (
+                    f"Final fingerprint mismatch: {name}"
+                    in body
+                ),
+                f"Unexpected fingerprint format: {name}"
+            )
+
+            require(name not in expected,
+                    f"Duplicate fingerprint: {name}")
+
+            expected[name] = values[0]
+
+            name = None
+            block = []
+
+    require(name is None, "Incomplete fingerprint guard")
+    require(bool(expected), "No SQL fingerprints found")
+
+    return expected
+
+
 def load_baseline(directory):
     base = Path(directory).resolve()
 
@@ -138,11 +227,31 @@ def load_baseline(directory):
         "EDGE": "graph_store_v1.edge",
     }
 
+    current = set(keys) | set(graph_tables.values())
+    retained = manifest.get("retained_parent_fingerprints", {})
+
     require(
-        set(expected)
-        == set(keys) | set(graph_tables.values()),
+        isinstance(retained, dict),
+        "Invalid retained parent fingerprints"
+    )
+
+    require(
+        not (current & set(retained)),
+        "Retained parent overlaps active baseline"
+    )
+
+    require(
+        set(expected) == current | set(retained),
         "Deployment SQL table coverage mismatch"
     )
+
+    for name, fp in retained.items():
+        validate_hash(fp)
+
+        require(
+            expected[name] == fp,
+            f"Retained parent fingerprint mismatch: {name}"
+        )
 
     states = {}
 
