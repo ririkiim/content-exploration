@@ -1,3 +1,4 @@
+import {eventId,logEvent,routeFields,type EvaluationContext} from '../utils/evaluationLog'
 import {useEffect,useRef,useState} from 'react'
 import {explainPath} from '../api/explanation'
 import {ApiError} from '../api/client'
@@ -6,7 +7,7 @@ import type {ExplainResponse} from '../types/explanation'
 import './PathExplanation.css'
 
 // Parent keys this component by the full selected route, including edge refs.
-export default function PathExplanation({route,labels}:{route:Route;labels:string[]}){
+export default function PathExplanation({route,labels,evaluationContext}:{route:Route;labels:string[];evaluationContext?:EvaluationContext}){
  const [result,setResult]=useState<ExplainResponse|null>(null)
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[open,setOpen]=useState(false)
  const pending=useRef<AbortController|null>(null)
@@ -17,14 +18,16 @@ export default function PathExplanation({route,labels}:{route:Route;labels:strin
  async function generate(){
   const rootKey=route.nodes[0]
   if(!rootKey||pending.current||route.hops.length<2)return
-  setOpen(true);setError('');if(result)return
+  setOpen(true);setError('');if(result){logEvent('rag_view',{...evaluationContext,...routeFields(route)});return}
+  const request_id=eventId(), started=performance.now(), fields={...evaluationContext,...routeFields(route)}
+  logEvent('rag_request',{...fields,metadata:{request_id}})
   const controller=new AbortController();pending.current=controller;setBusy(true)
   try{
    const response=await explainPath({root_key:rootKey,paths:[{path_id:'selected-path',nodes:route.nodes,hops:route.hops}],personalize:true},controller.signal)
    if(pending.current!==controller||controller.signal.aborted)return
    if(response.path.path_id!=='selected-path'||!response.explanation?.text)throw new Error('Invalid response')
-   setResult(response)
-  }catch(e){if(pending.current===controller&&!controller.signal.aborted){
+   setResult(response);logEvent('rag_success',{...fields,metadata:{request_id,latency_ms:Math.round(performance.now()-started)}});logEvent('rag_view',{...fields,metadata:{request_id}})
+  }catch(e){logEvent('rag_failure',{...fields,metadata:{request_id,latency_ms:Math.round(performance.now()-started),aborted:controller.signal.aborted}});if(pending.current===controller&&!controller.signal.aborted){
    const code=e instanceof ApiError&&e.detail&&typeof e.detail==='object'&&'code' in e.detail?e.detail.code:null
    setError(code==='generation_disabled'||code==='generation_not_configured'?'설명 생성 기능이 설정되지 않았습니다.':code==='generation_timeout'||code==='generation_wait_timeout'?'응답 시간이 초과되었습니다. 다시 시도해 주세요.':e instanceof ApiError&&e.status===422?'현재 경로의 관계 근거를 확인할 수 없습니다. 다른 경로를 선택해 주세요.':'설명을 생성하지 못했습니다. 다시 시도해 주세요.')
   }}finally{if(pending.current===controller){pending.current=null;setBusy(false)}}

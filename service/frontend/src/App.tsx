@@ -1,3 +1,5 @@
+import { eventId, logEvent, routeFields, saveExpansionFeedback } from './utils/evaluationLog'
+import FeedbackButtons from './components/detail/FeedbackButtons'
 import PathExplanation from './components/PathExplanation'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ContentSummary } from './types/content'
@@ -6,7 +8,7 @@ import { explore } from './api/exploration'
 import SearchPanel from './components/search/SearchPanel'
 import ContentDetailPanel from './components/detail/ContentDetailPanel'
 import InitialGraph from './components/graph/InitialGraph'
-import { createSession, selectNode, selectRoute, mergeCandidates, expansionKey, toggleBranch, MAX_HOPS, MAX_NODES, MAX_EDGES, type Session } from './utils/graphSession'
+import { createSession, selectNode, selectRoute, mergeCandidates, expansionKey, toggleBranch, MAX_HOPS, MAX_NODES, MAX_EDGES, type Session, type Route } from './utils/graphSession'
 import './App.css'
 import Onboarding from './components/profile/Onboarding'
 import {bootstrapProfile, type Profile} from './api/profile'
@@ -19,6 +21,8 @@ function DetailModal({children,onClose}:{children:ReactNode;onClose:()=>void}) {
 
 function Exploration({root,onStart,onReset,level}:{root:ContentSummary;level:PersonalizationLevel;onStart:(content:ContentSummary)=>void;onReset:()=>void}) {
  const [session,setSession]=useState(()=>createSession(root))
+ const [explorationId]=useState(eventId)
+ const context={exploration_id:explorationId,root_key:root.content_key}
  const current=useRef(session), pending=useRef<AbortController|null>(null)
  const [focusRequest,setFocusRequest]=useState({key:root.content_key,serial:0})
  function focus(key:string){setFocusRequest(p=>({key,serial:p.serial+1}))}
@@ -29,7 +33,20 @@ function Exploration({root,onStart,onReset,level}:{root:ContentSummary;level:Per
  const [status,setStatus]=useState('노드를 클릭해 상세 정보를 확인하고 탐색 버튼으로 확장하세요.')
  const [failed,setFailed]=useState(false)
  const [loading,setLoading]=useState(false)
+ const [result,setResult]=useState<{id:string;route:Route;label:string;rating?:'useful'|'not_useful'}|null>(null)
+ const [dismissed,setDismissed]=useState<string|null>(null)
+ const [saving,setSaving]=useState(false), [ratingError,setRatingError]=useState('')
+ const pathScroll=useRef<HTMLDivElement>(null)
+ const routeKey=expansionKey(session.active)
+ useEffect(()=>{const el=pathScroll.current;if(el)el.scrollLeft=el.scrollWidth},[routeKey])
+ async function rate(rating:'useful'|'not_useful'){
+  if(!result||saving||result.rating===rating)return
+  setSaving(true);setRatingError('')
+  try{await saveExpansionFeedback({...context,...routeFields(result.route),metadata:{expansion_id:result.id,rating}},eventId());setResult(old=>old?.id===result.id?{...old,rating}:old)}catch{setRatingError(result.id)}finally{setSaving(false)}
+ }
  useEffect(()=>()=>pending.current?.abort(),[])
+ useEffect(()=>{const timer=window.setTimeout(()=>logEvent('exploration_start',{exploration_id:explorationId,...routeFields(createSession(root).active)}),0);return ()=>window.clearTimeout(timer)},[explorationId,root])
+ function endExploration(){logEvent('exploration_end',{...context,...routeFields(current.current.active)})}
  function update(next:Session){current.current=next;setSession(next)}
  function cancel(){pending.current?.abort();pending.current=null;setLoading(false);setFailed(false)}
  async function expand(next:Session){
@@ -44,6 +61,11 @@ function Exploration({root,onStart,onReset,level}:{root:ContentSummary;level:Per
    if(controller.signal.aborted||pending.current!==controller)return
    if(JSON.stringify(response.path)!==JSON.stringify(next.active.nodes))throw new Error('Path mismatch')
    const merged=mergeCandidates(current.current,next.active,response.candidates);update(merged)
+   const added=merged.edges.slice(next.edges.length);
+   const expansion_id=eventId();
+   if(added.length){setResult({id:expansion_id,route:next.active,label:n.node.label});setDismissed(null);setRatingError('')}
+   logEvent('node_expand',{...context,...routeFields(next.active),metadata:{expansion_id,candidate_count:response.candidates.length,added_edges:added.length}})
+   for(const edge of added)logEvent('node_expand',{...context,...routeFields(next.active),metadata:{expansion_id,record_kind:'displayed_edge',target_key:edge.target,relation_label:edge.label,edge_refs:edge.refs}})
    setStatus(merged.edges.length===next.edges.length?'표시할 새로운 관계 후보가 없습니다.':'노드를 선택해 탐색을 이어가세요.')
   }catch{if(!controller.signal.aborted&&pending.current===controller){setFailed(true);setStatus('관계 조회 실패')}}
   finally{if(pending.current===controller){pending.current=null;setLoading(false)}}
@@ -53,14 +75,14 @@ function Exploration({root,onStart,onReset,level}:{root:ContentSummary;level:Per
  }
  function selectGraph(key:string){
   if(pending.current&&current.current.active.nodes.at(-1)===key)return
-  cancel();const next=selectNode(current.current,key);update(next);setSelected(key)
+  cancel();const next=selectNode(current.current,key);update(next);setSelected(key);logEvent('node_select',{...context,...routeFields(next.active)});logEvent('detail_view',{...context,...routeFields(next.active),target_key:key})
   setStatus('상세 정보를 확인한 뒤 탐색 버튼을 누르세요.')
  }
  function showInfo(key:string){
-  if(current.current.active.nodes.at(-1)===key)setSelected(key)
+  if(current.current.active.nodes.at(-1)===key){setSelected(key);logEvent('detail_view',{...context,...routeFields(current.current.active)})}
  }
  const activeKey=session.active.nodes.at(-1)!, routeOptions=session.routes.filter(r=>r.nodes.at(-1)===activeKey), hasChildren=session.edges.some(e=>e.source===activeKey)
- return <><div className="explore-toolbar"><SearchPanel compact selectedKey={activeKey} onSelect={content=>{if(content.content_key!==root.content_key&&window.confirm('현재 탐색을 종료하고 새 작품에서 시작할까요?'))onStart(content)}}/><button onClick={onReset}>새로운 탐색</button></div><div className="workspace-body"><section className="graph-panel" aria-label="관계 탐색"><div className="graph-heading"><h2>관계 탐색</h2><label><input type="checkbox" checked={showLabels} onChange={e=>setShowLabels(e.target.checked)}/> 관계 유형 표시</label><span>{session.active.hops.length}/10-hop · 노드 {Object.keys(session.nodes).length}/150</span></div><div className="graph-status" aria-live="polite">{status} {failed&&<button onClick={()=>{setFailed(false);void expand(current.current)}}>다시 시도</button>} {hasChildren&&<button disabled={loading} onClick={()=>{update(toggleBranch(current.current,activeKey));setSelected(null)}}>{session.collapsed.includes(activeKey)?'가지 펼치기':'가지 접기'}</button>}</div><InitialGraph showLabels={showLabels} focusRequest={focusRequest} session={session} onSelect={selectGraph} onInfo={showInfo} onPaneClick={()=>setSelected(null)}/></section></div>{selectedNode&&<DetailModal onClose={()=>setSelected(null)}>{selectedContent&&<ContentDetailPanel selected={selectedContent} onClose={()=>setSelected(null)} onExplore={expandSelected}/>}{selectedNode?.kind!=='content'&&<aside className="entity-detail" aria-label="엔터티 상세 정보"><div className="graph-heading"><h2>상세 정보</h2><button onClick={()=>setSelected(null)} aria-label="상세 정보 닫기">×</button></div><h3>{selectedNode.label}</h3><p>{({PERSON:'인물',GENRE:'장르',WORK:'작품',TOPIC:'주제',KEYWORD:'키워드',PLACE:'장소',TIME_PERIOD:'시대',EVENT:'사건',ORGANIZATION:'기관'} as Record<string,string>)[selectedNode.kind==='entity'?selectedNode.entity_type:selectedNode.kind.toUpperCase()]??({concept:'개념',topic:'주제',era:'시대'} as Record<string,string>)[selectedNode.kind]??selectedNode.kind}</p><button className="detail-explore" onClick={expandSelected}>관련 콘텐츠 탐색</button></aside>}</DetailModal>}<footer className="path-bar"><div className="path-bar-heading"><span>현재 탐색 경로</span><PathExplanation key={JSON.stringify(session.active)} route={session.active} labels={session.active.nodes.map(k=>session.nodes[k]?.node.label??k)}/></div>{routeOptions.length>1&&<label>연결 경로 선택 <select value={expansionKey(session.active)} onChange={event=>{const route=routeOptions.find(r=>expansionKey(r)===event.target.value);if(route){cancel();const next=selectRoute(current.current,route);update(next);focus(next.active.nodes.at(-1)!);setSelected(next.active.nodes.at(-1)??null)}}}>{routeOptions.map(r=><option key={expansionKey(r)} value={expansionKey(r)}>{r.nodes.map(k=>session.nodes[k]?.node.label).join(' → ')}</option>)}</select></label>}<div>{session.active.nodes.map((key,i)=><span key={key}>{i>0?' → ':''}<button aria-current={key===activeKey?'step':undefined} onClick={()=>{cancel();const s=current.current;update(selectRoute(s,{nodes:s.active.nodes.slice(0,i+1),hops:s.active.hops.slice(0,i)}));focus(key);setSelected(null);setStatus('이전 탐색 경로로 이동했습니다.')}}>{session.nodes[key]?.node.label}</button></span>)}</div></footer></>
+ return <><div className="explore-toolbar"><SearchPanel evaluationContext={context} compact selectedKey={activeKey} onSelect={content=>{if(content.content_key!==root.content_key&&window.confirm('현재 탐색을 종료하고 새 작품에서 시작할까요?')){endExploration();onStart(content)}}}/><button onClick={()=>{endExploration();onReset()}}>새로운 탐색</button></div><div className="path-bar"><div className="path-bar-heading"><span>현재 탐색 경로</span></div>{routeOptions.length>1&&<label>연결 경로 선택 <select value={expansionKey(session.active)} onChange={event=>{const route=routeOptions.find(r=>expansionKey(r)===event.target.value);if(route){cancel();const next=selectRoute(current.current,route);update(next);logEvent('path_change',{...context,...routeFields(next.active),metadata:{source:'route_selector'}});focus(next.active.nodes.at(-1)!);setSelected(next.active.nodes.at(-1)??null)}}}>{routeOptions.map(r=><option key={expansionKey(r)} value={expansionKey(r)}>{r.nodes.map(k=>session.nodes[k]?.node.label).join(' → ')}</option>)}</select></label>}<div className="path-scroll" ref={pathScroll}>{session.active.nodes.map((key,i)=><span key={key}>{i>0?' → ':''}<button aria-current={key===activeKey?'step':undefined} onClick={()=>{cancel();const s=current.current;const next=selectRoute(s,{nodes:s.active.nodes.slice(0,i+1),hops:s.active.hops.slice(0,i)});update(next);logEvent('path_change',{...context,...routeFields(next.active),metadata:{source:'breadcrumb'}});focus(key);setSelected(null);setStatus('이전 탐색 경로로 이동했습니다.')}}>{session.nodes[key]?.node.label}</button></span>)}<span aria-hidden="true"> → </span><PathExplanation evaluationContext={context} key={JSON.stringify(session.active)} route={session.active} labels={session.active.nodes.map(k=>session.nodes[k]?.node.label??k)}/></div></div><div className="workspace-body"><section className="graph-panel" aria-label="관계 탐색"><div className="graph-heading"><h2>관계 탐색</h2><label><input type="checkbox" checked={showLabels} onChange={e=>setShowLabels(e.target.checked)}/> 관계 유형 표시</label><span>{session.active.hops.length}/10-hop · 노드 {Object.keys(session.nodes).length}/150</span></div><div className="graph-status" aria-live="polite">{status} {failed&&<button onClick={()=>{setFailed(false);void expand(current.current)}}>다시 시도</button>} {hasChildren&&<button disabled={loading} onClick={()=>{update(toggleBranch(current.current,activeKey));setSelected(null)}}>{session.collapsed.includes(activeKey)?'가지 펼치기':'가지 접기'}</button>}</div><div className="graph-stage"><InitialGraph showLabels={showLabels} focusRequest={focusRequest} session={session} onSelect={selectGraph} onInfo={showInfo} onPaneClick={()=>setSelected(null)}/>{result&&dismissed!==result.id&&<aside className="expansion-rating" aria-label="탐색 결과 평가"><div className="rating-copy"><strong>이번 탐색 결과가 유용했나요?</strong><span title={result.label}>{result.label} · 확장 결과</span>{ratingError===result.id&&<small role="alert">저장 실패. 다시 시도해 주세요.</small>}</div><div className="rating-actions">{(['useful','not_useful'] as const).map(r=><button key={r} type="button" aria-pressed={result.rating===r} disabled={saving||result.rating===r} onClick={()=>void rate(r)}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={r==='not_useful'?{transform:'rotate(180deg)'}:undefined}><path d="M7 10v10H3V10zM7 10l5-7c2 0 3 2 2 5l-1 2h6a2 2 0 0 1 2 2l-2 6a3 3 0 0 1-3 2H7"/></svg>{r==='useful'?'유용해요':'아쉬워요'}</button>)}</div><button className="rating-close" type="button" aria-label="이번 평가 닫기" onClick={()=>setDismissed(result.id)}>×</button></aside>}</div></section></div>{selectedNode&&<DetailModal onClose={()=>setSelected(null)}>{selectedContent&&<ContentDetailPanel selected={selectedContent} onClose={()=>setSelected(null)} onExplore={expandSelected}/>}{selectedNode?.kind!=='content'&&<aside className="entity-detail" aria-label="엔터티 상세 정보"><div className="graph-heading"><h2>상세 정보</h2><button onClick={()=>setSelected(null)} aria-label="상세 정보 닫기">×</button></div><div className="interest-title"><h3>{selectedNode.label}</h3>{selectedNode.kind==='entity'&&<FeedbackButtons key={selectedNode.key} targetType="entity" targetId={selectedNode.id}/>}</div><p>{({PERSON:'인물',GENRE:'장르',WORK:'작품',TOPIC:'주제',KEYWORD:'키워드',PLACE:'장소',TIME_PERIOD:'시대',EVENT:'사건',ORGANIZATION:'기관'} as Record<string,string>)[selectedNode.kind==='entity'?selectedNode.entity_type:selectedNode.kind.toUpperCase()]??({concept:'개념',topic:'주제',era:'시대'} as Record<string,string>)[selectedNode.kind]??selectedNode.kind}</p><button className="detail-explore" onClick={expandSelected}>관련 콘텐츠 탐색</button></aside>}</DetailModal>}</>
 }
 export default function App(){
  const [theme,setTheme]=useState<'dark'|'light'>(()=>{try{return localStorage.getItem('ce-theme')==='light'?'light':'dark'}catch{return 'dark'}})
@@ -71,6 +93,6 @@ export default function App(){
  const [editing,setEditing]=useState(false)
  const [error,setError]=useState(false)
  const [attempt,setAttempt]=useState(0)
- useEffect(()=>{let active=true;bootstrapProfile().then(p=>{if(active){setProfile(p);setError(false)}}).catch(()=>{if(active)setError(true)});return ()=>{active=false}},[attempt])
+ useEffect(()=>{let active=true;bootstrapProfile().then(p=>{if(active){setProfile(p);setError(false);logEvent('session_start')}}).catch(()=>{if(active)setError(true)});return ()=>{active=false}},[attempt])
  return <main className={`workspace ${root&&profile?.completed&&!editing?'workspace-exploring':''}`}><header className="workspace-header"><div className="profile-header"><h1>SYNAPSE</h1><div className="header-actions"><button type="button" className="theme-toggle" aria-label={theme==='dark'?'화이트 모드로 전환':'다크 모드로 전환'} onClick={()=>setTheme(t=>t==='dark'?'light':'dark')}>{theme==='dark'?'☀ 화이트 모드':'☾ 다크 모드'}</button>{profile?.completed&&!editing&&<button onClick={()=>{if(!root||window.confirm('선호 설정을 변경하면 현재 탐색을 종료합니다. 계속할까요?')){setRoot(null);setEditing(true)}}}>👤 프로필</button>}</div></div></header>{!profile?(error?<div role="alert">사용자 프로필을 불러오지 못했습니다. <button onClick={()=>{setError(false);setAttempt(a=>a+1)}}>다시 시도</button></div>:<p>사용자 프로필 불러오는 중…</p>):!profile.completed||editing?<Onboarding profile={profile} level={level} onSaved={(p,l)=>{setProfile(p);setLevel(l);try{localStorage.setItem('synapse-level',String(l))}catch{/* storage unavailable */}setEditing(false)}} onCancel={editing?()=>setEditing(false):undefined}/>:root?<Exploration key={root.content_key} root={root} level={level} onStart={setRoot} onReset={()=>setRoot(null)}/>:<div className="synapse-home"><div className="synapse-brand"><h2>SYNAPSE</h2></div><SearchPanel home selectedKey={null} onSelect={setRoot}/></div>}</main>
 }

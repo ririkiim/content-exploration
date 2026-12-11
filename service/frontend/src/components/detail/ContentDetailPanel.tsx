@@ -1,3 +1,4 @@
+import FeedbackButtons from './FeedbackButtons'
 import ContentCover from '../ContentCover'
 import { useQuery } from '@tanstack/react-query'
 import { getContent } from '../../api/contents'
@@ -10,7 +11,7 @@ export default function ContentDetailPanel({selected,onClose,onExplore}:{selecte
   return <aside className={styles.panel} aria-label="콘텐츠 상세 정보"><div className={styles.heading}><h2>상세 정보</h2>{onClose&&<button type="button" aria-label="상세 정보 닫기" onClick={onClose}>×</button>}</div>
     {!selected ? <p>검색 결과에서 작품을 선택해 주세요.</p> : query.isPending ? <p role="status">상세 정보 불러오는 중…</p> : query.isError ? <div role="alert">상세 조회에 실패했습니다. <button onClick={()=>void query.refetch()}>다시 시도</button></div> : detail && <>
       <ContentCover content={detail}/>
-      <h3>{detail.display_title}</h3><p>{contentSubtitle(detail,detail.pub_year)}</p>
+      <div className="interest-title"><h3>{detail.display_title}</h3><FeedbackButtons key={selected.content_id} targetType="content" targetId={selected.content_id}/></div><p>{contentSubtitle(detail,detail.pub_year)}</p>
       {detail.original_title && detail.original_title!==detail.display_title && <p>원제: {detail.original_title}</p>}
       {detail.publisher && <p>출판사: {detail.publisher}</p>}
       {genreNames(detail.genres).length>0 && <p>장르: {genreNames(detail.genres).join(' · ')}</p>}
