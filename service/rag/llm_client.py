@@ -1,5 +1,40 @@
 """Single-request LLM transport and strict JSON helpers."""
+import os
+import sqlite3
+from pathlib import Path
+from contextlib import closing
 from service.rag.config import API_URL, MODEL_NAME, API_TIMEOUT_SECONDS
+
+
+class CallBudgetError(RuntimeError):
+    def __init__(self, code):
+        super().__init__(code)
+        self.code = code
+
+
+def reserve_api_call():
+    """Persist a reservation before sending; never refund uncertain calls."""
+    raw = os.getenv("RAG_MAX_API_CALLS")
+    if raw is None:
+        return  # Existing local development behavior.
+    try:
+        limit = int(raw)
+        if limit < 0:
+            raise ValueError
+        path = Path(os.environ["RAG_CALL_BUDGET_DB"])
+        if not path.is_absolute():
+            raise ValueError
+        with closing(sqlite3.connect(path, timeout=5)) as conn:
+            with conn:
+                conn.execute("BEGIN IMMEDIATE")
+                conn.execute("CREATE TABLE IF NOT EXISTS budget (id INTEGER PRIMARY KEY CHECK(id=1), used INTEGER NOT NULL CHECK(used>=0))")
+                conn.execute("INSERT OR IGNORE INTO budget VALUES (1, 0)")
+                changed = conn.execute("UPDATE budget SET used=used+1 WHERE id=1 AND used < ?", (limit,)).rowcount
+                if changed != 1:
+                    raise CallBudgetError("generation_budget_exhausted")
+    except (OSError, sqlite3.Error, ValueError, KeyError, OverflowError) as exc:
+        raise CallBudgetError("generation_budget_unavailable") from exc
+
 
 class ResponseValidationError(ValueError):
 
@@ -35,6 +70,8 @@ def request_model(
     prompt,
     api_key,
 ):
+
+    reserve_api_call()
 
     response = client.post(
         API_URL,

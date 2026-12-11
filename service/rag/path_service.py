@@ -12,6 +12,7 @@ from service.rag.config import API_URL, MODEL_NAME, get_api_key
 from service.rag.text_utils import serialize_context
 from service.rag.personalization_context import build_personalization_context
 from service.rag.cache import ExplanationCache
+from service.rag.llm_client import CallBudgetError
 
 
 class GenerationUnavailable(Exception):
@@ -82,6 +83,8 @@ class PathExplanationService:
             else:
                 answer, model, usage = generator.request_model(client, prompt, api_key)
             explanation = generator.validate_answer(answer, bundle, personal)
+        except CallBudgetError as exc:
+            raise GenerationUnavailable(exc.code, 429 if exc.code == "generation_budget_exhausted" else 503) from None
         except httpx.TimeoutException:
             raise GenerationUnavailable('generation_timeout', 504) from None
         except (httpx.HTTPStatusError, httpx.RequestError):
