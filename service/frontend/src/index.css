@@ -4,3 +4,5 @@
 :root[data-theme=light]{color-scheme:light;color:#202b3c;background:#f4f6fa;--ink:#202b3c;--surface:#fff;--canvas:#f4f6fa;--border:#cbd3df;--muted:#526174;--accent:#2858a0;--accent-ink:#fff;--selected:#e1ebfb;--cover:#e4e9f1;--danger:#a51e39;--edge:#78879a;--edge-active:#2858a0;--edge-label:#48586e;--edge-label-active:#204d91;--dot:#cbd3df}
 button[aria-pressed=true]{background:var(--selected)}
 input,select{color:inherit;background:var(--surface)}
+
+:root{font-size:19px}button{transition:background-color .15s,border-color .15s}button:not(:disabled):hover{border-color:var(--accent)}:root[data-theme=light]{--edge:#66768a;--edge-label:#34465b;--dot:#d9e0ea}

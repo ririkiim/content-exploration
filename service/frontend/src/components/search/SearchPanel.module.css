@@ -4,3 +4,5 @@
 .results button{display:flex;align-items:center;gap:12px;padding:8px 12px}.resultText{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
 
 .home .form label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.home .inputRow{padding:8px;border:1px solid var(--border);border-radius:20px;background:var(--surface);box-shadow:0 12px 36px #0002}.home .inputRow input{border:0;background:transparent;font-size:19px}.home .inputRow button{border-radius:12px}.home .form{margin-bottom:24px}.home .results{background:var(--surface);border-radius:12px;padding:8px}.results span{font-size:17px}
+
+.results button{padding:12px 14px;border-radius:10px}.results button:hover{background:var(--selected)}.results span{font-size:17px}.inputRow select{max-width:112px}.home .inputRow input{font-size:21px}

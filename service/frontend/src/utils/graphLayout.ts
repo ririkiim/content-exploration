@@ -1,5 +1,5 @@
-export const NODE_SIZE = 180
-export const INITIAL_ZOOM = 0.7
+export const NODE_SIZE = 216
+export const INITIAL_ZOOM = 0.8
 export function relationLabel(relations: readonly {role_label:string}[]) {const labels=[...new Set(relations.map(r=>r.role_label.trim()).filter(Boolean))]; if(labels.length>1 && labels.every(x=>x.endsWith(" 작품"))) return labels.map(x=>x.slice(0,-3)).join("·")+" 작품"; return labels.join("·")}
 export interface LayoutCandidate { key: string; provider: string }
 export function initialPositions(candidates: readonly LayoutCandidate[]) {
@@ -12,11 +12,11 @@ export function initialPositions(candidates: readonly LayoutCandidate[]) {
     else if ((candidate.provider === 'context' || candidate.provider === 'contextual')) sides.right.push(candidate)
     else throw new Error('Unknown provider')
   }
-  return (['left','right'] as const).flatMap(side => sides[side].map((candidate,index)=>{const angle=(index-(sides[side].length-1)/2)*Math.PI/3;return {key:candidate.key,side,x:Math.round((side==='left'?-1:1)*340*Math.cos(angle)),y:Math.round(340*Math.sin(angle))}}))
+  return (['left','right'] as const).flatMap(side => sides[side].map((candidate,index)=>{const angle=(index-(sides[side].length-1)/2)*Math.PI/3;return {key:candidate.key,side,x:Math.round((side==='left'?-1:1)*400*Math.cos(angle)),y:Math.round(400*Math.sin(angle))}}))
 }
 
 export type Point={x:number;y:number}
-export const NODE_GAP=210
+export const NODE_GAP=264
 export type LayoutEdge={a:Point;b:Point}
 const same=(a:Point,b:Point)=>a.x===b.x&&a.y===b.y
 const cross=(a:Point,b:Point,c:Point)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)
@@ -55,7 +55,7 @@ export function radialPosition(parent:Point, occupied:readonly Point[], preferre
   }
   if(preferredPoint&&consider(preferredPoint))return preferredPoint
   for(let ring=1;ring<=8;ring++){
-    const radius=340+(ring-1)*NODE_GAP
+    const radius=400+(ring-1)*NODE_GAP
     const count=Math.max(24,Math.ceil(2*Math.PI*radius/80))
     for(let i=0;i<count;i++){
       const offset=i===0?0:Math.ceil(i/2)*(i%2?1:-1)

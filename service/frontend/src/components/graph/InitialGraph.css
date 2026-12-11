@@ -20,3 +20,5 @@
 .graph-canvas .react-flow__controls-button{width:36px;height:36px;padding:8px;background:var(--surface);color:var(--ink);border:0;border-bottom:1px solid var(--border);border-radius:0;display:flex;align-items:center;justify-content:center}
 .graph-canvas .react-flow__controls-button svg{width:18px;height:18px;max-width:18px;max-height:18px;fill:currentColor}
 .graph-canvas .react-flow__controls-button:hover{background:var(--selected)}
+
+.circle-node{width:216px;height:216px;padding:22px;gap:8px;border-width:3px;box-shadow:0 5px 14px #0001}.circle-node.root{border-width:4px}.circle-node.active{border-width:5px;box-shadow:0 0 0 6px color-mix(in srgb,var(--node-color) 15%,transparent)}.circle-node strong,.circle-node[data-kind=TOPIC] strong{font-size:27px;line-height:1.22;max-width:168px;-webkit-line-clamp:3;word-break:keep-all;overflow-wrap:anywhere}.circle-icon{font-size:28px;height:30px}.circle-icon svg{width:28px;height:28px}.node-info{width:44px;height:44px;font-size:25px}.circle-node:hover{box-shadow:0 0 0 5px color-mix(in srgb,var(--node-color) 12%,transparent)}
