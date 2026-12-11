@@ -1,4 +1,4 @@
-param([switch]$Run)
+﻿param([switch]$Run, [switch]$SkipBuild)
 $ErrorActionPreference = 'Stop'
 $Root = $PSScriptRoot
 foreach ($Name in @('SYNAPSE_SSH_HOST','SYNAPSE_SSH_USER','SYNAPSE_SSH_KEY')) {
@@ -119,11 +119,15 @@ finally:
     archive.unlink(missing_ok=True)
 '@
 try {
-    Push-Location $Frontend
-    try {
-        npm.cmd run build
-        if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed' }
-    } finally { Pop-Location }
+    if (-not $SkipBuild) {
+        Push-Location $Frontend
+        try {
+            npm.cmd run build
+            if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed' }
+        } finally { Pop-Location }
+    } else {
+        Write-Host 'Using existing frontend build.'
+    }
     $Dist = Join-Path $Frontend 'dist'
     if (-not (Test-Path -LiteralPath (Join-Path $Dist 'index.html') -PathType Leaf)) { throw 'Missing dist/index.html' }
     Compress-Archive -Path (Join-Path $Dist '*') -DestinationPath $Zip
