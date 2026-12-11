@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from .baseline import file_sha256, load_baseline, require
-from .apply_remote import validate_package, verify_log
+from .apply_remote import validate_package, verify_log, write_state
 
 
 MODULE = "build_relations.enrichment_v2.pipeline.deployment"
@@ -308,6 +308,20 @@ def finalize(args, run, result):
 
     backup(args, run, baseline, mode)
 
+    write_state(directory / "finalize_state.json", {
+        "contract_version": "deployment-finalize-v1",
+        "status": "FINALIZE_CONFIRMED",
+        "run_id": delta["run_id"],
+        "snapshot": delta["target_snapshot"],
+        "b03_policy": delta["target_b03_policy"],
+        "deploy_sha256": args.deploy_sha256,
+        "apply_log_sha256": file_sha256(log),
+        "baseline_dir": str(baseline),
+        "package_dir": str(package),
+        "bucket": args.bucket,
+    })
+
+    print("FINALIZATION RECEIPT SAVED")
     print("STATUS: DEPLOYMENT_FINALIZE_PASS")
     print("REMOTE_APPLY_PERFORMED: FALSE")
 
