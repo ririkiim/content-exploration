@@ -8,6 +8,8 @@ import math
 import sys
 from time import perf_counter
 from collections import defaultdict
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 ROLES = {'movie': ('cast','director','screenwriter','original_author','original_story','genre'), 'tv': ('cast','director','screenwriter','original_author','genre'), 'book': ('author','represents_work')}
 BASE = {'cast': .62,'director': .78,'screenwriter': .70,'original_author': .86,'original_story': .92,'genre': .38,'author': .86,'represents_work': .92}
@@ -31,22 +33,51 @@ def rows(conn, sql, params=(), *, label="query"):
     return data
 
 
+_identity_cache = ContextVar("structured_identity_cache", default=None)
+
+@contextmanager
+def identity_snapshot(conn):
+    """Reuse identity reads only inside the caller's read-only snapshot."""
+    token = _identity_cache.set((conn, {}, {}))
+    try:
+        yield
+    finally:
+        _identity_cache.reset(token)
+
+
+def _identity_maps(conn):
+    scope = _identity_cache.get()
+    return (scope[1], scope[2]) if scope is not None and scope[0] is conn else ({}, {})
+
+
 def canonical(conn, ids):
+    ids = set(ids)
     if not ids: return {}
+    cache, _ = _identity_maps(conn)
+    missing = ids - cache.keys()
+    if not missing:
+        return {i: cache[i] for i in ids}
     data=rows(conn, '''SELECT e.entity_id, COALESCE(e.canonical_entity_id,e.entity_id) root_id,
     r.entity_id AS found, r.canonical_entity_id AS parent, e.entity_type, r.entity_type AS root_type
     FROM service_api_v1.structured_entity e LEFT JOIN service_api_v1.structured_entity r ON r.entity_id=COALESCE(e.canonical_entity_id,e.entity_id)
-    WHERE e.entity_id=ANY(%s::bigint[])''',(list(ids),))
-    if len(data)!=len(set(ids)) or any(x['found'] is None or x['parent'] is not None or x['entity_type']!=x['root_type'] for x in data):
+    WHERE e.entity_id=ANY(%s::bigint[])''',(sorted(missing),))
+    if len(data)!=len(missing) or any(x['found'] is None or x['parent'] is not None or x['entity_type']!=x['root_type'] for x in data):
         raise ValueError('Unknown or invalid canonical entity')
-    return {x['entity_id']:x['root_id'] for x in data}
+    cache.update({x['entity_id']:x['root_id'] for x in data})
+    return {i: cache[i] for i in ids}
 
 def members(conn, roots):
-    out=defaultdict(list)
-    if roots:
+    roots = set(roots)
+    _, cache = _identity_maps(conn)
+    missing = sorted(roots - cache.keys())
+    if missing:
+        out = defaultdict(list)
         for x in rows(conn, '''SELECT entity_id, entity_id root_id FROM service_api_v1.structured_entity WHERE entity_id=ANY(%s::bigint[])
-        UNION ALL SELECT entity_id,canonical_entity_id FROM service_api_v1.structured_entity WHERE canonical_entity_id=ANY(%s::bigint[])''',(list(roots),list(roots))): out[x['root_id']].append(x['entity_id'])
-    return out
+        UNION ALL SELECT entity_id,canonical_entity_id FROM service_api_v1.structured_entity WHERE canonical_entity_id=ANY(%s::bigint[])''', (missing, missing)):
+            out[x['root_id']].append(x['entity_id'])
+        cache.update({i: tuple(out[i]) for i in missing})
+    return defaultdict(list, {i: list(cache[i]) for i in roots if cache[i]})
+
 
 def entity_next_types(conn, root_ids, visited_c):
     pairs = [
@@ -58,7 +89,7 @@ def entity_next_types(conn, root_ids, visited_c):
     if not pairs:
         return result
 
-    rows = conn.execute("""
+    data = rows(conn, """
         WITH members AS (
             SELECT * FROM unnest(
                 %s::bigint[], %s::bigint[]
@@ -80,9 +111,9 @@ def entity_next_types(conn, root_ids, visited_c):
         [x[0] for x in pairs],
         [x[1] for x in pairs],
         list(visited_c)
-    )).fetchall()
+    ), label="entity_next_types")
 
-    for row in rows:
+    for row in data:
         result[row["root_id"]].add(row["content_type"])
     return result
 
@@ -115,18 +146,28 @@ def billing(conn, edges):
            if e["link_role"] == "cast"]
     out = defaultdict(dict)
     if ids:
-        for r in conn.execute("""
+        for r in rows(conn, """
             SELECT content_entity_id, source_name, min(ord) AS ord
             FROM service_api_v1.structured_billing
             WHERE content_entity_id=ANY(%s::bigint[])
             GROUP BY 1,2
-        """, (ids,)):
+        """, (ids,), label="billing"):
             out[r["content_entity_id"]][r["source_name"]] = r["ord"]
     return out
 
 def genre_stats(conn):
-    data=rows(conn, 'WITH edges AS ('+EDGE+" AND ce.link_role='genre') SELECT content_type,root_id,COUNT(DISTINCT content_id) df FROM edges GROUP BY GROUPING SETS ((content_type,root_id),(content_type))", label="genre_stats")
-    return {(x['content_type'],x['root_id']):x['df'] for x in data}
+    data = rows(
+        conn,
+        """
+        SELECT content_type, root_id, df
+        FROM service_api_v1.structured_genre_stats
+        """,
+        label="genre_stats",
+    )
+    return {
+        (x["content_type"], x["root_id"]): x["df"]
+        for x in data
+    }
 
 ORIGINAL_AUTHOR_PENALTY = .20
 
@@ -135,11 +176,11 @@ def original_author_support(conn, edges):
                   if e["link_role"] == "original_author"})
     if not ids:
         return set()
-    return {r["content_entity_id"] for r in conn.execute("""
+    return {r["content_entity_id"] for r in rows(conn, """
         SELECT DISTINCT content_entity_id
         FROM service_api_v1.structured_author_support
         WHERE content_entity_id=ANY(%s::bigint[])
-    """, (ids,))}
+    """, (ids,), label="original_author_support")}
 
 def score(role, direction, order=None, idf=0., expandable=False, cross=False, *, conditional_original_author=False):
     base=(BASE if direction=='content_to_entity' else REVERSE)[role]
@@ -231,8 +272,12 @@ def get_structured_candidates(conn, path, limit=DEFAULT_POOL_LIMIT, stats=None, 
     if not path or not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 100:
         raise ValueError('Invalid path or limit')
     module = sys.modules[__name__]
-    path = normalize_work_keys(conn, module, path)
-    extra = [parse_path_key(k) for k in normalize_work_keys(conn, module, visited_node_keys)]
+    path_len = len(path)
+    phase = perf_counter()
+    normalized = normalize_work_keys(conn, module, list(path) + list(visited_node_keys))
+    print(f"[PHASE] structured_normalize: {perf_counter()-phase:.4f}s", file=sys.stderr, flush=True)
+    path = normalized[:path_len]
+    extra = [parse_path_key(k) for k in normalized[path_len:]]
     parsed = [parse_path_key(k) for k in path]
     if len(set(path)) != len(path):
         raise ValueError('Repeated node')
@@ -258,7 +303,9 @@ def get_structured_candidates(conn, path, limit=DEFAULT_POOL_LIMIT, stats=None, 
         edges=rows(conn,EDGE+' AND ce.entity_id=ANY(%s::bigint[]) AND NOT (ce.content_id=ANY(%s::bigint[]))',(members(conn,[ident])[ident],visited_c), label="entity_to_content_edges")
     virtual = {}
     if forward:
+        phase = perf_counter()
         virtual, hidden = virtual_candidates(conn, module, ident, source_type, edges, visited_c)
+        print(f"[PHASE] virtual_candidates: {perf_counter()-phase:.4f}s", file=sys.stderr, flush=True)
         edges = [e for e in edges if e['link_role']!='represents_work' and e['root_id'] not in hidden]
     if not edges and not virtual: return []
     groups=defaultdict(list)

@@ -83,7 +83,8 @@ CREATE TABLE IF NOT EXISTS public.user_interaction (
                 'select',
                 'view',
                 'like',
-                'dislike'
+                'dislike',
+                'unlike'
             )
         ),
 

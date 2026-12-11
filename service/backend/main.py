@@ -88,3 +88,12 @@ app.include_router(exploration_router)
 app.include_router(relation_detail_router)
 
 app.include_router(path_explanation_router)
+
+from service.backend.onboarding import router as onboarding_router
+app.include_router(onboarding_router)
+
+from service.backend.feedback import router as feedback_router
+app.include_router(feedback_router)
+
+from service.backend.evaluation import router as evaluation_router
+app.include_router(evaluation_router)

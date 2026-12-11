@@ -14,6 +14,8 @@ ANSWER={'text':'원작과 작가를 따라가는 탐색입니다.','tags':[],'pa
 
 class Tests(unittest.TestCase):
     def setUp(self):
+        endpoint=patch('service.rag.llm_client.API_URL', 'https://example.invalid/v1/chat/completions'); endpoint.start(); self.addCleanup(endpoint.stop)
+        model=patch('service.rag.llm_client.MODEL_NAME', 'test-model'); model.start(); self.addCleanup(model.stop)
         self.bundle=build_path_context(fixture()); self.service=PathExplanationService(); self.calls=0
         self.key=patch('service.rag.path_service.get_api_key',return_value='test'); self.key.start(); self.addCleanup(self.key.stop)
     def handler(self, req):

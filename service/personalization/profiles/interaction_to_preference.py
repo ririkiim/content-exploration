@@ -170,7 +170,7 @@ def calculate_explicit_signals(
     for event in events:
         event_type = event["event_type"]
 
-        if event_type not in EXPLICIT_WEIGHTS:
+        if event_type not in EXPLICIT_WEIGHTS and event_type != "unlike":
             continue
 
         key = _target_key(event)
@@ -189,6 +189,8 @@ def calculate_explicit_signals(
     result = []
 
     for (target_type, target_id), event in latest.items():
+        if event["event_type"] == "unlike":
+            continue
 
         result.append({
             "target_type": target_type,
@@ -465,9 +467,9 @@ def calculate_exploration_context(
             count_field = f"{event_type}_count"
             context[count_field] += 1
 
-        elif event_type in ("like", "dislike"):
+        elif event_type in ("like", "dislike", "unlike"):
             # 시간순으로 처리하므로 마지막 평가가 최신
-            context["latest_feedback"] = event_type
+            context["latest_feedback"] = None if event_type == "unlike" else event_type
 
     result = []
 

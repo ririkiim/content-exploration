@@ -384,7 +384,7 @@ def get_user_preferences(
                 created_at,
                 updated_at
             FROM user_preference
-            WHERE user_id = %s
+            WHERE user_id = %s AND preference_weight > 0
             ORDER BY preference_type, preference_value;
             """,
             (user["user_id"],),
