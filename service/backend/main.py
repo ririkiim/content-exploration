@@ -97,3 +97,7 @@ app.include_router(feedback_router)
 
 from service.backend.evaluation import router as evaluation_router
 app.include_router(evaluation_router)
+
+
+from service.backend.ai_recommendation import router as ai_recommendation_router
+app.include_router(ai_recommendation_router)
