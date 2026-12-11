@@ -6,3 +6,9 @@ button[aria-pressed=true]{background:var(--selected)}
 input,select{color:inherit;background:var(--surface)}
 
 :root{font-size:19px}button{transition:background-color .15s,border-color .15s}button:not(:disabled):hover{border-color:var(--accent)}:root[data-theme=light]{--edge:#66768a;--edge-label:#34465b;--dot:#d9e0ea}
+
+/* Final shared palette; keep existing type scale. */
+:root:not([data-theme=light]){color:#edf2fa;background:#101722;--ink:#edf2fa;--surface:#1b2636;--canvas:#121c2a;--border:#41536b;--muted:#b8c7da;--accent:#a7c7ff;--accent-ink:#13243c;--selected:#30435f;--cover:#26364b;--edge:#8fa4bf;--edge-active:#a7c7ff;--edge-label:#d0dcec;--edge-label-active:#e4efff;--dot:#33455c}
+:root[data-theme=light]{--canvas:#f4f7fb;--edge:#71849d;--edge-label:#34465b;--muted:#526174}
+input::placeholder{color:var(--muted);opacity:1}button:disabled{opacity:.65}button:focus-visible,input:focus-visible,select:focus-visible{outline-offset:3px}
+

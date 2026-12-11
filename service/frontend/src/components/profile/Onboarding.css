@@ -5,3 +5,5 @@
 .survey-pagination{display:flex;justify-content:center;align-items:center;gap:12px;margin-top:10px}.survey-pagination small{color:var(--muted)}
 
 .strength-option{display:flex;align-items:flex-start;gap:12px;padding:12px 8px;cursor:pointer}.strength-option input{margin-top:6px;width:20px;height:20px;accent-color:var(--accent);flex-shrink:0}.strength-option strong,.strength-option small{display:block}.strength-option small{font-size:17px;color:var(--muted);margin-top:3px}.strength-options .survey-hint{margin-top:14px}.survey-header p,.survey-hint,.survey-optional,.preference-chips button,.survey-empty,.survey-favorite p{font-size:17px}
+
+ .onboarding fieldset,.onboarding fieldset:last-child{border:1px solid var(--border);border-radius:14px;padding:18px;margin:0 0 22px;background:var(--canvas)}.onboarding legend{padding:0 8px;color:var(--ink);font-size:19px}.question-number{display:inline-block;color:var(--accent);background:var(--selected);border-radius:7px;padding:3px 8px;margin-right:5px;font-weight:750}.survey-steps button[aria-current=step]{background:var(--selected)}

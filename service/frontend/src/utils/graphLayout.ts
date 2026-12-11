@@ -1,5 +1,5 @@
 export const NODE_SIZE = 216
-export const INITIAL_ZOOM = 0.8
+export const INITIAL_ZOOM = 0.75
 export function relationLabel(relations: readonly {role_label:string}[]) {const labels=[...new Set(relations.map(r=>r.role_label.trim()).filter(Boolean))]; if(labels.length>1 && labels.every(x=>x.endsWith(" 작품"))) return labels.map(x=>x.slice(0,-3)).join("·")+" 작품"; return labels.join("·")}
 export interface LayoutCandidate { key: string; provider: string }
 export function initialPositions(candidates: readonly LayoutCandidate[]) {
