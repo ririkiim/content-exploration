@@ -1,0 +1,49 @@
+{
+  "snapshot_id": "20261203T053434674066Z",
+  "dictionary_release": "f98c59fbcdb08092",
+  "parent_policy_id": 3,
+  "parent_evidence_run_id": 2,
+  "topics": 25893,
+  "contents": 6609,
+  "dictionary_concepts": 24273,
+  "old_accepted_raw": 4350,
+  "old_accepted_canonical": 4350,
+  "candidate_counts": {
+    "EXISTING_HELD": 287,
+    "EXISTING_ACCEPTED": 4336,
+    "HELD": 4300,
+    "NEW_ACCEPTED": 8930,
+    "EXPLICIT_ONLY": 26,
+    "BLOCKED": 2
+  },
+  "by_media": {
+    "tv": {
+      "EXISTING_HELD": 47,
+      "EXISTING_ACCEPTED": 21,
+      "HELD": 4090,
+      "NEW_ACCEPTED": 3091,
+      "EXPLICIT_ONLY": 2
+    },
+    "movie": {
+      "EXISTING_HELD": 240,
+      "EXISTING_ACCEPTED": 4315,
+      "HELD": 210,
+      "NEW_ACCEPTED": 296
+    },
+    "book": {
+      "NEW_ACCEPTED": 5543,
+      "EXPLICIT_ONLY": 24,
+      "BLOCKED": 2
+    }
+  },
+  "processing_counts": {
+    "PROCESSED": 12137,
+    "NO_CANDIDATE": 13756
+  },
+  "conflicts": {},
+  "topic_hash": "c918d96d30bf136bcc321214bdbfe94177262931af4ec727fbc7f49d2172d370",
+  "dictionary_hash": "c037d5382c7747826168d69e03f453e2bc19a8f20489773f8d296fd45cbae700",
+  "llm_called": false,
+  "embedding_called": false,
+  "db_changed": false
+}
