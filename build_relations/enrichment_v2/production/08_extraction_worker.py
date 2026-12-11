@@ -36,6 +36,8 @@ from run_extraction import (
     CONFIG_HASH,
 )
 
+from storage import ActiveReleaseExists
+
 from build_relations.enrichment_v2.production.content_policy_guard import require_eligible, ContentPolicyDenied
 
 
@@ -548,7 +550,7 @@ def fail_job(
                 else "FAILED"
             )
 
-            if isinstance(error, (ContentPolicyDenied, AlreadyReleasedError)):
+            if isinstance(error, (ContentPolicyDenied, AlreadyReleasedError, ActiveReleaseExists)):
                 job_status = "SKIPPED"
 
             raw_response = result.get(
@@ -978,7 +980,7 @@ def run_worker(args):
 
             break
 
-        except AlreadyReleasedError as error:
+        except (AlreadyReleasedError, ActiveReleaseExists) as error:
 
             fail_job(job, error, run_status="FAILED", bundle=bundle, allow_retry=False)
             stats["SKIPPED"] += 1
@@ -1105,6 +1107,8 @@ def main():
     parser.add_argument("--config-id", type=int, required=True)
 
     args = parser.parse_args()
+    if args.run and args.target == "all":
+        parser.error("Explicit target required for writes")
 
     if (
         args.limit is not None
