@@ -224,6 +224,7 @@ def recommend(payload, request):
 
     if (
         result.terminal_reason == "hop_limit"
+        or result.eligible_candidate_count >= 6
         or not rec.should_offer(candidate_keys)
     ):
         return {

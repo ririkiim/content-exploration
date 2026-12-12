@@ -68,7 +68,7 @@ function Exploration({root,onStart,onReset,level}:{root:ContentSummary;level:Per
    if(controller.signal.aborted||pending.current!==controller)return
    if(JSON.stringify(response.path)!==JSON.stringify(next.active.nodes))throw new Error('Path mismatch')
    const merged=mergeCandidates(current.current,next.active,response.candidates);update(merged)
-   setAiOffers(old=>({...old,[expansionKey(next.active)]:{visited:[...next.visited],count:new Set(response.candidates.map(c=>c.node.key)).size}}))
+   setAiOffers(old=>({...old,[expansionKey(next.active)]:{visited:[...next.visited],count:response.eligible_candidate_count}}))
    const added=merged.edges.slice(next.edges.length);
    const expansion_id=eventId();
    if(added.length){setResult({id:expansion_id,route:next.active,label:n.node.label});setDismissed(null);setRatingError('')}

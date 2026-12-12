@@ -91,6 +91,7 @@ class ExploreResponse(BaseModel):
 
     pool_count: int
     candidate_count: int
+    eligible_candidate_count: int
 
     candidates: list[dict[str, Any]]
 
@@ -583,6 +584,7 @@ def explore(
         selection_metrics=metrics,
         pool_count=pool_count,
         candidate_count=len(final_candidates),
+        eligible_candidate_count=len({c["node"]["key"] for c in candidates}),
         candidates=final_candidates,
         terminal_reason=terminal_reason,
     )

@@ -81,6 +81,7 @@ class RecommendationAPITests(unittest.TestCase):
     def test_not_offered(self, explore, generate):
         explore.return_value = Mock(
             terminal_reason=None,
+            eligible_candidate_count=6,
             candidates=[
                 {"node": {"key": f"content:{i}"}}
                 for i in range(2, 8)
@@ -109,6 +110,7 @@ class RecommendationAPITests(unittest.TestCase):
                 {"node": {"key": "content:3"}}
             ],
             personalized=False,
+            eligible_candidate_count=1,
             terminal_reason=None,
         )
 

@@ -32,14 +32,26 @@ def resolve(conn, request, target_type, target_id):
 
 
 def latest(conn, uid, target_type, target_id):
-    row = conn.execute("""SELECT ui.event_type FROM public.user_interaction ui
-        WHERE ui.user_id=%s AND ui.target_type=%s
+    if target_type == "content":
+        row = conn.execute("""SELECT ui.event_type FROM public.user_interaction ui
+            WHERE ui.user_id=%s AND ui.target_type='content' AND ui.content_id=%s
+              AND ui.event_type IN ('like','dislike','unlike')
+            ORDER BY ui.created_at DESC, ui.event_id DESC LIMIT 1""",
+            (uid, target_id)).fetchone()
+    else:
+        row = conn.execute("""WITH members AS (
+            SELECT entity_id FROM service_api_v1.structured_entity
+            WHERE entity_id=%s AND canonical_entity_id IS NULL
+            UNION ALL
+            SELECT entity_id FROM service_api_v1.structured_entity
+            WHERE canonical_entity_id=%s
+        )
+        SELECT ui.event_type FROM members m
+        JOIN public.user_interaction ui ON ui.entity_id=m.entity_id
+        WHERE ui.user_id=%s AND ui.target_type='entity'
           AND ui.event_type IN ('like','dislike','unlike')
-          AND ((%s='content' AND ui.content_id=%s) OR
-               (%s='entity' AND EXISTS (SELECT 1 FROM service_api_v1.structured_entity e
-                 WHERE e.entity_id=ui.entity_id AND COALESCE(e.canonical_entity_id,e.entity_id)=%s)))
         ORDER BY ui.created_at DESC, ui.event_id DESC LIMIT 1""",
-        (uid,target_type,target_type,target_id,target_type,target_id)).fetchone()
+            (target_id, target_id, uid)).fetchone()
     return row['event_type'] if row else None
 
 

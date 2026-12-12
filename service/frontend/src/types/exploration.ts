@@ -20,5 +20,5 @@ export interface ExploreRequest {path: string[]; visited_node_keys?: string[]; e
 export interface ExploreResponse {
   path: string[]; current_key: string; current_depth: number; max_hops: number; visited_node_keys: string[]
   provider_scope: string; personalized: boolean; personalization_level: PersonalizationLevel; effective_personalization_level: PersonalizationLevel
-  selection_metrics: Record<string, number>; pool_count: number; candidate_count: number; candidates: Candidate[]; terminal_reason: string | null
+  selection_metrics: Record<string, number>; pool_count: number; candidate_count: number; eligible_candidate_count: number; candidates: Candidate[]; terminal_reason: string | null
 }

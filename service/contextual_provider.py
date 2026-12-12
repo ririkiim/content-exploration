@@ -48,25 +48,31 @@ def load_topic_candidates(conn, key, visited=()):
 
 
 def load_temporal_neighbors(conn, key, visited=()):
+    # The deployed temporal view contains CONTENT_ERA and ERA_RELATION only.
+    if not key.startswith(("content:", "era:")):
+        return []
     excluded = sorted(set(visited) | {key})
-
-    return _timed_execute(conn, "load_temporal_neighbors", """
+    forward = """
         SELECT e.*, target_key AS neighbor_key,
                'forward' AS traversal_direction
         FROM service_api_v1.temporal_exploration_edge e
         WHERE source_key = %s
           AND source_key COLLATE "C" = %s
           AND NOT (target_key=ANY(%s::text[]))
-
-        UNION ALL
-
+    """
+    reverse = """
         SELECT e.*, source_key AS neighbor_key,
                'reverse' AS traversal_direction
         FROM service_api_v1.temporal_exploration_edge e
         WHERE target_key = %s
           AND target_key COLLATE "C" = %s
           AND NOT (source_key=ANY(%s::text[]))
-    """, (key, key, excluded, key, key, excluded)).fetchall()
+    """
+    params = (key, key, excluded)
+    if key.startswith("content:"):
+        return _timed_execute(conn, "load_temporal_neighbors", forward, params).fetchall()
+    return _timed_execute(conn, "load_temporal_neighbors", forward + " UNION ALL " + reverse,
+                          params + params).fetchall()
 
 
 def load_contextual_nodes(conn, keys):
@@ -621,6 +627,11 @@ def contextual_edge_refs(conn, left, right):
     refs = set()
 
     for view in ("semantic_edge", "temporal_exploration_edge"):
+        if view == "temporal_exploration_edge" and not (
+            left.startswith(("content:", "era:")) and right.startswith(("content:", "era:"))
+            and (left.startswith("era:") or right.startswith("era:"))
+        ):
+            continue
         rows = _timed_execute(conn, "path_edge_refs", f"""
             SELECT edge_key
             FROM service_api_v1.{view}
@@ -681,8 +692,10 @@ def _query_contextual_expandable_keys(conn, keys, visited=()):
 
     for view in ("semantic_edge", "temporal_exploration_edge"):
         remaining = [k for k in keys if k not in result]
+        if view == "temporal_exploration_edge":
+            remaining = [k for k in remaining if k.startswith(("content:", "era:"))]
         if not remaining:
-            return result
+            continue
         rows = _timed_execute(conn, "expandability_edges", f"""
             SELECT u.key
             FROM unnest(%s::text[]) AS u(key)
