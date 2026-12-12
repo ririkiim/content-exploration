@@ -4,6 +4,30 @@ from time import perf_counter
 import sys
 
 
+# A work with at least this many topics (the 75th percentile of topics per
+# work in the serving graph) is detailed enough that a single-scene explicit
+# topic is likely an event rather than the work's theme.
+EVENT_TOPIC_MIN_TOPICS = 5
+TOPIC_WEIGHT = {"theme": 1.50, "event": 1.00}
+
+
+def topic_kinds(topic_edges, signals):
+    """Classify a content root's topics without dropping any of them.
+
+    Inferred topics summarise the whole work and count as themes. Explicit
+    topics count as events only in a detailed work; otherwise they keep the
+    theme weight, which was the previous uniform behaviour.
+    """
+    detailed = len({e["neighbor_key"] for e in topic_edges}) >= EVENT_TOPIC_MIN_TOPICS
+    return {
+        e["neighbor_key"]: (
+            "event" if detailed and signals.get(e["edge_key"], {}).get(
+                "evidence_level") == "explicit" else "theme"
+        )
+        for e in topic_edges
+    }
+
+
 def _timed_execute(conn, label, sql, params):
     started = perf_counter()
     cursor = conn.execute(sql, params)
@@ -199,9 +223,22 @@ def rank_contextual_neighbors(conn, key, visited=(), source_type=None, *, expand
 
     groups = load_contextual_neighbors(conn, key, visited)
     edges = select_contextual_pool_edges(groups)
-    if key.startswith("topic:") and len({e["neighbor_key"] for e in edges}) < 3:
-        shortage = 3 - len({e["neighbor_key"] for e in edges})
-        edges += load_topic_concept_fallback(conn, key, visited)[:shortage]
+    if key.startswith("topic:"):
+        # Keep at least one concept bridge beside related topics, so a topic
+        # root does not offer only topics. Topic candidates are not removed.
+        present = {e["neighbor_key"] for e in edges}
+        extra = [e for e in load_topic_concept_fallback(conn, key, visited)
+                 if e["neighbor_key"] not in present]
+        if len(present) >= 3 and extra:
+            # A reserved bridge must not displace topics as a duplicate.
+            overlapping = {
+                r["left_key"] for r in _timed_execute(conn, "reserve_overlap", """
+                    SELECT left_key FROM service_api_v1.contextual_overlap
+                    WHERE left_key=ANY(%s::text[]) AND right_key=ANY(%s::text[])
+                """, ([e["neighbor_key"] for e in extra], sorted(present)))
+            }
+            extra = [e for e in extra if e["neighbor_key"] not in overlapping]
+        edges += extra[:max(3 - len(present), 1)]
 
     nodes = load_contextual_nodes(
         conn, [e["neighbor_key"] for e in edges]
@@ -263,6 +300,10 @@ def rank_contextual_neighbors(conn, key, visited=(), source_type=None, *, expand
         """, (signal_keys,))
     } if signal_keys else {}
 
+    kinds = topic_kinds(
+        [e for e in edges if e.get("edge_group") == "CONTENT_TOPIC"], signals
+    ) if key.startswith("content:") else {}
+
     era_labels = {
         n["display_label"].strip().casefold()
         for n in nodes.values() if n["node_type"] == "ERA"
@@ -299,6 +340,11 @@ def rank_contextual_neighbors(conn, key, visited=(), source_type=None, *, expand
                 -int(cross)
             )
         signal = signals.get(e["edge_key"], {})
+        if group == "CONTENT_TOPIC":
+            return (signal.get("confidence") != "high",
+                    kinds.get(e["neighbor_key"]) == "event",
+                    signal.get("evidence_level") != "explicit",
+                    -int(cross))
         return (signal.get("confidence") != "high",
                 signal.get("evidence_level") != "explicit",
                 -int(cross))
@@ -443,12 +489,13 @@ def rank_contextual_neighbors(conn, key, visited=(), source_type=None, *, expand
     ) if mixed else set()
     return select_ranked_contextual(
         ordered, conflicts, expandable, key,
-        reachable=reachable if content_root else None
+        reachable=reachable if content_root else None,
+        topic_kinds=kinds,
     )
 
 
 def select_ranked_contextual(
-    ordered, conflicts, expandable, key, reachable=None
+    ordered, conflicts, expandable, key, reachable=None, topic_kinds=None
 ):
     """Resolve mixed duplicates before the final six-candidate cap.
 
@@ -496,6 +543,8 @@ def select_ranked_contextual(
             )
 
             weight = weights.get(kind, 1.0)
+            if kind == "TOPIC" and topic_kinds:
+                weight = TOPIC_WEIGHT[topic_kinds.get(n["node_key"], "theme")]
 
             if kind == "ERA" and not any(
                 e.get("era_tier") == "PRIMARY"
