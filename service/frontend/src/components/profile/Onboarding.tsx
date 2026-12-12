@@ -14,6 +14,12 @@ function FavoriteCover({f}:{f:Omit<Favorite,'aspects'>}){
  return <ContentCover small content={{content_id:f.id,content_key:`content:${f.id}`,content_type:f.content_type??'movie',title:f.label,display_title:f.label,original_title:null,release_year:f.year??null,image_url:f.image_url??null,image_source:f.image_source??null,has_image:!!f.has_image}}/>
 }
 export default function Onboarding({profile,onSaved,onCancel,level}:{profile:Profile;level:PersonalizationLevel;onSaved:(p:Profile,l:PersonalizationLevel)=>void;onCancel?:()=>void}){
+ const [copied,setCopied]=useState(false)
+ async function copyCode(){
+  const code=profile.participant_code
+  if(!code)return
+  try{await navigator.clipboard.writeText(code);setCopied(true);window.setTimeout(()=>setCopied(false),2000)}catch{window.prompt('참여자 코드를 복사해 주세요.',code)}
+ }
  const [strength,setStrength]=useState<PersonalizationLevel>(level)
  const [selected,setSelected]=useState(profile.preferences.filter(p=>p.preference_type!=='exploration_style'&&(p.preference_type!=='topic'||p.preference_value.startsWith('survey:'))))
  const [favorites,setFavorites]=useState<Favorite[]>((profile.favorites??[]).filter(f=>f.kind==='content'))
@@ -31,6 +37,10 @@ export default function Onboarding({profile,onSaved,onCancel,level}:{profile:Pro
  function toggleAspect(f:Favorite,a:Aspect){setFavorites(old=>old.map(x=>fk(x)===fk(f)?{...x,aspects:x.aspects.includes(a)?x.aspects.filter(v=>v!==a):[...x.aspects,a]}:x))}
  return <section className="onboarding" aria-label="초기 선호 설정">
  <header className="survey-header"><span className="survey-eyebrow">나만의 탐색</span><h2>어떤 콘텐츠를 좋아하시나요?</h2><p>관심사를 알려주시면 새로운 연결을 발견하는 데 도움이 됩니다.</p></header>
+ <div style={{padding:'12px 16px',border:'1px solid currentColor',borderRadius:10,margin:'12px 0'}}>
+  <strong>익명 참여자 코드</strong>
+  {profile.participant_code?<><div style={{display:'flex',alignItems:'center',gap:12,flexWrap:'wrap',marginTop:8}}><code style={{overflowWrap:'anywhere'}}>{profile.participant_code}</code><button type="button" onClick={()=>void copyCode()}>{copied?'복사 완료':'복사'}</button></div><p className="survey-hint">사용자 평가 설문에 입력하는 코드입니다. 나중에 프로필에서도 확인할 수 있습니다.</p></>:<p role="status">참여자 코드를 불러오지 못했습니다. 페이지를 새로고침해 주세요.</p>}
+ </div>
  <nav className="survey-steps" aria-label="설문 단계">{['좋아하는 작품','나의 관심사'].map((v,i)=><button type="button" key={v} disabled={busy} aria-current={step===i?'step':undefined} onClick={()=>setStep(i)}><span>{i+1}</span>{v}</button>)}</nav>
  {step===0?<div className="survey-body"><h3>좋아하는 작품이 있나요?</h3><p className="survey-hint">영화, 드라마, 책의 제목을 검색해 보세요. 최대 10개까지 선택할 수 있어요.</p>
  <form className="survey-search" onSubmit={e=>{e.preventDefault();const next=input.trim();if(next===q&&offset===0)void query.refetch();else {setQ(next);setOffset(0)}}}><input aria-label="작품 제목" placeholder="작품 제목" value={input} maxLength={100} onChange={e=>setInput(e.target.value)} disabled={busy}/><button disabled={busy||!input.trim()}>검색</button></form>

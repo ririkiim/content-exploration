@@ -101,8 +101,19 @@ export default function App(){
  const [root,setRoot]=useState<ContentSummary|null>(null)
  const [profile,setProfile]=useState<Profile|null>(null)
  const [editing,setEditing]=useState(false)
+ const [codeCopied,setCodeCopied]=useState(false)
+ async function copyParticipantCode(){
+  if(!profile?.participant_code)return
+  try{
+   await navigator.clipboard.writeText(profile.participant_code)
+   setCodeCopied(true)
+   window.setTimeout(()=>setCodeCopied(false),2000)
+  }catch{
+   window.prompt('??? ??? ??? ???.',profile.participant_code)
+  }
+ }
  const [error,setError]=useState(false)
  const [attempt,setAttempt]=useState(0)
  useEffect(()=>{let active=true;bootstrapProfile().then(p=>{if(active){setProfile(p);setError(false);logEvent('session_start')}}).catch(()=>{if(active)setError(true)});return ()=>{active=false}},[attempt])
- return <main className={`workspace ${root&&profile?.completed&&!editing?'workspace-exploring':''}`}><header className="workspace-header"><div className="profile-header"><h1>SYNAPSE</h1><div className="header-actions"><button type="button" className="theme-toggle" aria-label={theme==='dark'?'화이트 모드로 전환':'다크 모드로 전환'} onClick={()=>setTheme(t=>t==='dark'?'light':'dark')}>{theme==='dark'?'☀ 화이트 모드':'☾ 다크 모드'}</button>{profile?.completed&&!editing&&<button onClick={()=>{if(!root||window.confirm('선호 설정을 변경하면 현재 탐색을 종료합니다. 계속할까요?')){setRoot(null);setEditing(true)}}}>👤 프로필</button>}</div></div></header>{!profile?(error?<div role="alert">사용자 프로필을 불러오지 못했습니다. <button onClick={()=>{setError(false);setAttempt(a=>a+1)}}>다시 시도</button></div>:<SynapseLoading message="SYNAPSE를 준비하고 있어요"/>):!profile.completed||editing?<Onboarding profile={profile} level={level} onSaved={(p,l)=>{setProfile(p);setLevel(l);try{localStorage.setItem('synapse-level',String(l))}catch{/* storage unavailable */}setEditing(false)}} onCancel={editing?()=>setEditing(false):undefined}/>:root?<Exploration key={root.content_key} root={root} level={level} onStart={setRoot} onReset={()=>setRoot(null)}/>:<div className="synapse-home"><div className="synapse-brand"><SynapseMark/><h2>SYNAPSE</h2><p className="brand-tagline">하나의 작품에서, 새로운 발견으로.</p><p className="brand-description">영화 · 드라마 · 도서를 연결하는 새로운 콘텐츠 탐색 경험</p></div><SearchPanel home selectedKey={null} onSelect={setRoot}/></div>}</main>
+ return <main className={`workspace ${root&&profile?.completed&&!editing?'workspace-exploring':''}`}><header className="workspace-header"><div className="profile-header"><h1>SYNAPSE</h1><div className="header-actions">{profile?.participant_code&&<button type="button" title="사용자 평가 설문에 입력할 코드입니다. 클릭하여 복사하세요." onClick={()=>void copyParticipantCode()}>참여자 코드: {profile.participant_code} · {codeCopied?'복사 완료':'복사'}</button>}<button type="button" className="theme-toggle" aria-label={theme==='dark'?'화이트 모드로 전환':'다크 모드로 전환'} onClick={()=>setTheme(t=>t==='dark'?'light':'dark')}>{theme==='dark'?'☀ 화이트 모드':'☾ 다크 모드'}</button>{profile?.completed&&!editing&&<button onClick={()=>{if(!root||window.confirm('선호 설정을 변경하면 현재 탐색을 종료합니다. 계속할까요?')){setRoot(null);setEditing(true)}}}>👤 프로필</button>}</div></div></header>{!profile?(error?<div role="alert">사용자 프로필을 불러오지 못했습니다. <button onClick={()=>{setError(false);setAttempt(a=>a+1)}}>다시 시도</button></div>:<SynapseLoading message="SYNAPSE를 준비하고 있어요"/>):!profile.completed||editing?<Onboarding profile={profile} level={level} onSaved={(p,l)=>{setProfile(p);setLevel(l);try{localStorage.setItem('synapse-level',String(l))}catch{/* storage unavailable */}setEditing(false)}} onCancel={editing?()=>setEditing(false):undefined}/>:root?<Exploration key={root.content_key} root={root} level={level} onStart={setRoot} onReset={()=>setRoot(null)}/>:<div className="synapse-home"><div className="synapse-brand"><SynapseMark/><h2>SYNAPSE</h2><p className="brand-tagline">하나의 작품에서, 새로운 발견으로.</p><p className="brand-description">영화 · 드라마 · 도서를 연결하는 새로운 콘텐츠 탐색 경험</p></div><SearchPanel home selectedKey={null} onSelect={setRoot}/></div>}</main>
 }

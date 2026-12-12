@@ -1,4 +1,5 @@
 """Anonymous browser profile and explicit onboarding preferences (same-origin API)."""
+import hashlib
 import os
 import re
 import secrets
@@ -112,7 +113,8 @@ def bootstrap(payload: dict, request: Request, response: Response):
     if fresh: response.delete_cookie(DONE, path='/api')
     completed = not fresh and (request.cookies.get(DONE) == '1' or bool(prefs) or bool(favorites))
     response.headers['Cache-Control'] = 'no-store'
-    return {'completed':completed, 'preferences':prefs, 'options':choices,'favorites':favorites}
+    return {'completed':completed, 'preferences':prefs, 'options':choices,'favorites':favorites,
+            'participant_code': 'SYN-' + hashlib.sha256(key.encode('utf-8')).hexdigest()[:24].upper()}
 
 
 @router.post('/preferences')
