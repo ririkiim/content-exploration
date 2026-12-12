@@ -1,5 +1,5 @@
 import unittest
-from service.contextual_provider import topic_kinds, select_ranked_contextual
+from service.contextual_provider import topic_kinds, interleave_by_relevance, select_ranked_contextual
 
 
 def edge(key, level):
@@ -28,3 +28,16 @@ class TopicKindTests(unittest.TestCase):
                                        reachable={"topic:1", "concept:a"},
                                        topic_kinds={"topic:1": "theme"})
         self.assertEqual(out[0]["node"]["node_key"], "topic:1")
+
+
+class RelevanceInterleaveTests(unittest.TestCase):
+    def test_unscored_works_keep_every_other_slot(self):
+        items = [{"neighbor_key": f"content:{i}"} for i in range(6)]
+        merged = interleave_by_relevance(items, {"content:5": .9, "content:4": .5})
+        self.assertEqual([e["neighbor_key"] for e in merged],
+                         ["content:0", "content:5", "content:1", "content:4",
+                          "content:2", "content:3"])
+
+    def test_no_scores_keeps_order(self):
+        items = [{"neighbor_key": f"content:{i}"} for i in range(3)]
+        self.assertEqual(interleave_by_relevance(items, {}), items)

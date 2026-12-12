@@ -28,6 +28,23 @@ def topic_kinds(topic_edges, signals):
     }
 
 
+def interleave_by_relevance(items, relevance):
+    """Alternate the existing order with positively scored works.
+
+    Works without a score stay neutral: the existing order keeps every other
+    slot, so they hold at least half of any prefix.
+    """
+    scored = sorted((e for e in items if e["neighbor_key"] in relevance),
+                    key=lambda e: (-relevance[e["neighbor_key"]], e["neighbor_key"]))
+    merged, seen = [], set()
+    for pair in zip(items, scored + [None] * (len(items) - len(scored))):
+        for e in pair:
+            if e is not None and e["neighbor_key"] not in seen:
+                seen.add(e["neighbor_key"])
+                merged.append(e)
+    return merged
+
+
 def _timed_execute(conn, label, sql, params):
     started = perf_counter()
     cursor = conn.execute(sql, params)
@@ -395,11 +412,21 @@ def rank_contextual_neighbors(conn, key, visited=(), source_type=None, *, expand
 
         return original
 
+    work_relevance = {
+        r["content_key"]: r["relevance"] for r in _timed_execute(conn, "concept_relevance", """
+            SELECT content_key, relevance
+            FROM service_api_v1.contextual_relevance
+            WHERE concept_key=%s AND relevance > 0
+        """, (key,))
+    } if key.startswith("concept:") and lanes.get("CONTENT_CONCEPT") else {}
+
     families = defaultdict(list)
     for group, items in lanes.items():
         items.sort(key=lambda e: (
             exploration_priority(e, group), e["neighbor_key"]
         ))
+        if group == "CONTENT_CONCEPT" and work_relevance:
+            items[:] = interleave_by_relevance(items, work_relevance)
 
         for rank, e in enumerate(items, 1):
             families[family_map[group]].append((rank, e["neighbor_key"], e))
