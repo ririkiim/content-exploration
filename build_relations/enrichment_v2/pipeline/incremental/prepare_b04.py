@@ -107,7 +107,7 @@ def main():
         os.environ["ENRICHMENT_DB_DSN"] = make_conninfo(
             host="127.0.0.1",
             port=5433,
-            dbname="content_exploration",
+            dbname=os.environ.get("AF_LOCAL_DB", "content_exploration"),
             user="root",
             password=conn.info.password,
         )

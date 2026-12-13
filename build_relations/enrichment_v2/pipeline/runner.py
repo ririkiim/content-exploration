@@ -1,3 +1,4 @@
+import os
 import argparse
 import hashlib
 import json
@@ -369,7 +370,7 @@ def run_local_sql(
         "content-exploration-pgdatabase-1",
         "psql", "-X",
         "-U", "root",
-        "-d", "content_exploration",
+        "-d", os.environ.get("AF_LOCAL_DB", "content_exploration"),
         "-v", "ON_ERROR_STOP=1",
         "-P", "pager=off",
     ]

@@ -1,5 +1,6 @@
 """Import completed extraction results into the local database."""
 
+import os
 import argparse
 import csv
 import json
@@ -48,7 +49,7 @@ def connect_local():
     return psycopg.connect(
         host="127.0.0.1",
         port=5433,
-        dbname="content_exploration",
+        dbname=os.environ.get("AF_LOCAL_DB", "content_exploration"),
         user="root",
         password=password,
     )

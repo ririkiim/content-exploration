@@ -5,6 +5,7 @@ import csv
 import gzip
 import hashlib
 import json
+import os
 import shutil
 import tempfile
 import time
@@ -198,7 +199,7 @@ def replay_table(base, delta_dir, name, meta, state, emit):
 def read_target_views(delta):
     # Read metadata only, using the legacy parent-view format.
     with connect_local() as conn:
-        begin_read_only(conn, "content_exploration")
+        begin_read_only(conn, os.environ.get("AF_LOCAL_DB", "content_exploration"))
 
         current = active_state(conn)
 

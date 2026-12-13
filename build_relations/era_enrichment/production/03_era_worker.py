@@ -139,7 +139,7 @@ def process(apply=False):
             "SELECT current_database() AS db"
         ).fetchone()["db"]
 
-        assert db == "content_exploration", db
+        assert db == os.environ.get("AF_LOCAL_DB", "content_exploration"), db
 
         locked = conn.execute("""
             SELECT pg_try_advisory_xact_lock(

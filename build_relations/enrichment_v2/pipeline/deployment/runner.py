@@ -1,5 +1,6 @@
 """Orchestrate validated incremental deployment stages."""
 
+import os
 import argparse
 import fcntl
 import json
@@ -395,7 +396,7 @@ def main():
     )
 
     parser.add_argument(
-        "--local-db", default="content_exploration"
+        "--local-db", default=os.environ.get("AF_LOCAL_DB", "content_exploration")
     )
     parser.add_argument(
         "--remote-db", default="content_exploration_r09"

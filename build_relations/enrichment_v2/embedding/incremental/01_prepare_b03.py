@@ -38,7 +38,7 @@ def write_jsonl(path, rows):
 with psycopg.connect(
     host="127.0.0.1",
     port=5433,
-    dbname="content_exploration",
+    dbname=os.environ.get("AF_LOCAL_DB", "content_exploration"),
     user="root",
     row_factory=dict_row
 ) as conn:
