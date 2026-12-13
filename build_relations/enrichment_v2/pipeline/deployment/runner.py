@@ -90,6 +90,8 @@ def build(args, run):
         "snapshot_ddl_v1.sql",
         "view_switch_v1.sql",
         "ddl_manifest_v1.json",
+        "addon_v1.sql",
+        "addon_manifest_v1.json",
         "deploy_v2.sql.gz",
         "apply_state.json",
         "apply.log",
@@ -129,6 +131,11 @@ def build(args, run):
 
     execute("build_dml", "--run-dir", run)
     execute("build_ddl", "--run-dir", run)
+    execute(
+        "build_addon",
+        "--run-dir", run,
+        "--local-db", args.local_db,
+    )
 
     dml_sha = file_sha256(directory / "dml_v1.sql.gz")
 

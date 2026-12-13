@@ -529,6 +529,22 @@ SET LOCAL af05.deployment_run_id =
                 for name in sorted(flat):
                     schema_check(out, name, structures[name])
 
+            # Serving add-on (build_addon.py): curated tables shipped whole,
+            # applied before the DML inside the same transaction.
+            addon_manifest = directory / "addon_manifest_v1.json"
+
+            if addon_manifest.exists():
+                addon = json.loads(addon_manifest.read_text())
+                addon_file = directory / "addon_v1.sql"
+
+                require(
+                    file_sha256(addon_file) == addon["sql_sha256"],
+                    "Add-on checksum mismatch"
+                )
+
+                out.write(addon_file.read_text() + "\n")
+                print("ADDON INCLUDED", sorted(addon["tables"]))
+
             out.write(create_file.read_text() + "\n")
 
             for parent, target in zip(
