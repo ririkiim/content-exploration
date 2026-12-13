@@ -190,6 +190,50 @@ def write_create_tables(out, structures, collations):
             f"REVOKE ALL ON {ident(name)} FROM PUBLIC;\n"
         )
 
+    # The service views are owned by another role (e.g. service_deploy_um),
+    # so the flat tables need the same grants the graph tables have on the
+    # target server; otherwise every switched view fails with
+    # "permission denied". Copied from graph_store_v1 at apply time.
+    out.write(r"""
+DO $af05$
+DECLARE
+    g record;
+BEGIN
+    FOR g IN
+        SELECT DISTINCT pg_get_userbyid(a.grantee) AS role
+        FROM pg_namespace n, aclexplode(n.nspacl) a
+        WHERE n.nspname = 'graph_store_v1'
+          AND a.privilege_type = 'USAGE'
+          AND a.grantee <> 0
+          AND a.grantee <> n.nspowner
+    LOOP
+        EXECUTE format(
+            'GRANT USAGE ON SCHEMA serving_lite_v1 TO %I', g.role
+        );
+    END LOOP;
+
+    FOR g IN
+        SELECT pg_get_userbyid(a.grantee) AS role,
+               string_agg(a.privilege_type, ', ') AS privileges
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace,
+             aclexplode(c.relacl) a
+        WHERE n.nspname = 'graph_store_v1'
+          AND c.relname = 'edge'
+          AND a.grantee <> 0
+          AND a.grantee <> c.relowner
+        GROUP BY a.grantee
+    LOOP
+        EXECUTE format(
+            'GRANT %s ON serving_lite_v1.edge_flat, '
+            'serving_lite_v1.node_flat TO %I',
+            g.privileges, g.role
+        );
+    END LOOP;
+END
+$af05$;
+""")
+
 
 def write_flat_graph_checks(out):
     """Graph integrity checks, applied to the served (flat) tables."""

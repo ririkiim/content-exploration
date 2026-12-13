@@ -69,7 +69,9 @@ with DAG(
             description="Check only or execute local processing",
         ),
         "serving_mode": Param(
-            "graph",
+            # Production switched to flat on 2026-12-14. Running "graph"
+            # now means a restore (catch-up of graph tables + view rollback).
+            "flat",
             type="string",
             enum=["graph", "flat"],
             description="Remote serving tables: graph (original) or flat",

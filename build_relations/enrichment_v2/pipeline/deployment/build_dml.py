@@ -15,7 +15,7 @@ from pathlib import Path
 
 from .baseline import file_sha256
 from .build_delta import record_key
-from .prepare import require
+from .prepare import require, FLAT_KEYS
 
 
 def qi(value):
@@ -373,6 +373,109 @@ WHERE __old IS NULL;
     out.write("DROP TABLE stage_u, raw_u;\n")
 
 
+BULK_TYPES = {"text", "boolean", "bigint", "integer", "double precision"}
+
+
+def csv_value(value):
+    if value is None:
+        return ""  # unquoted empty field = NULL
+
+    if isinstance(value, bool):
+        return "t" if value else "f"
+
+    if isinstance(value, (int, float)):
+        return repr(value)
+
+    require(isinstance(value, str), "Unsupported bulk value")
+    require("\\." not in value, "Unsupported bulk text value")
+
+    return '"' + value.replace('"', '""') + '"'
+
+
+def bulk_load_eligible(name, meta, schema):
+    return (
+        name in FLAT_KEYS
+        and meta["before"] == 0
+        and meta["update"] == 0
+        and meta["delete"] == 0
+        and meta["insert"] == meta["after"]
+        and all(
+            c["type"] in BULK_TYPES
+            and not c["generated"]
+            and not c["identity"]
+            for c in schema["columns"]
+        )
+    )
+
+
+def emit_bulk_load(out, directory, name, meta, schema):
+    """Initial load of an empty flat table at a flat cutover.
+
+    The generic upsert stages every row as jsonb first; for ~0.8M rows that
+    exceeded the statement timeout on the 1GB server. Rows are copied as
+    typed CSV instead. Payload hashes are checked here, and the final
+    fingerprint guard still verifies every row remotely.
+    """
+    table = ident(name)
+    names = [c["name"] for c in schema["columns"]]
+    column_sql = ", ".join(qi(c) for c in names)
+
+    check(
+        out,
+        f"NOT EXISTS (SELECT 1 FROM {table})",
+        f"{name}: bulk load target is not empty"
+    )
+
+    out.write(f"""
+\\echo === BULK LOAD {name} ===
+
+COPY {table} ({column_sql}) FROM STDIN WITH (FORMAT csv);
+""")
+
+    count = 0
+
+    with gzip.open(
+        directory / f"{name}.upsert.csv.gz",
+        "rt", newline=""
+    ) as f:
+        for key, old, new, payload in csv.reader(f):
+            require(not old, f"Bulk load update row: {name}")
+            require(valid_hash(new), "Invalid new hash")
+
+            require(
+                hashlib.md5(
+                    payload.encode("utf-8")
+                ).hexdigest() == new,
+                f"Payload hash mismatch: {name}"
+            )
+
+            record = json.loads(payload)
+
+            require(
+                set(record) == set(names),
+                f"Payload columns mismatch: {name}"
+            )
+            require(
+                record_key(record, meta["keys"]) == key,
+                f"Payload key mismatch: {name}"
+            )
+
+            out.write(
+                ",".join(csv_value(record[c]) for c in names)
+                + "\n"
+            )
+            count += 1
+
+    require(count == meta["insert"], f"Bulk count mismatch: {name}")
+    out.write("\\.\n")
+
+    check(
+        out,
+        f"(SELECT count(*) FROM {table}) = {count}",
+        f"{name}: bulk load count mismatch"
+    )
+
+
 def build(run):
     directory = run / "deployment"
     delta = directory / "delta_v1"
@@ -481,7 +584,15 @@ def build(run):
             for name in order:
                 meta = tables[name]
 
-                if meta["insert"] or meta["update"]:
+                if bulk_load_eligible(name, meta, schema[name]):
+                    emit_bulk_load(
+                        out, delta, name, meta,
+                        schema[name]
+                    )
+
+                    print("BULK LOAD SQL PASS", name)
+
+                elif meta["insert"] or meta["update"]:
                     emit_upsert(
                         out, delta, name, meta,
                         schema[name]

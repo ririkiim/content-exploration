@@ -64,3 +64,14 @@ Airflow `content_exploration_prepare` DAG의 `serving_mode` 파라미터로 고�
 - 전환 회차는 약 96만 행을 처음 적재한다. 1GB VM에서는 로컬보다 몇 배 오래 걸릴 수 있으니 새벽에 적용한다.
 - 적용 직후 통계가 없으면 조회 계획이 크게 나빠질 수 있다. 전환 SQL에 평면 테이블 `ANALYZE`가 들어 있다.
 - 기존 스키마와 원본 테이블은 지우지 않는다. 복귀 뒤 평면 테이블은 운영에 남지만 추적하지 않는다. 다시 flat으로 전환하려면 남은 평면 테이블을 먼저 정리해야 한다(생성 단계에서 멈춘다).
+
+## 7. 운영 전환 기록 (2026-12-14 KST)
+
+- 회차: run `306c55d489d344839897fd2e0563cacd`, 스냅샷 `20261213T142701241275Z`, B03 정책 14. 같은 회차에 도서 v2와 키워드·토픽 품질 add-on(topic_priority, concept_display_label)이 함께 나갔다.
+- 1차 적용(01:33 시작)은 02:09에 실패했고 전체가 롤백됐다. 원인은 edge_flat 77만 행을 처음 적재할 때 쓰인 범용 jsonb 스테이징(`CREATE TEMP TABLE stage_u AS SELECT jsonb_populate_record(...)`)이 1GB VM에서 문장 제한 20분을 넘긴 것이다. 로컬 리허설에는 이 제한이 없어 잡히지 않았다.
+  - 수정(`build_dml.py`): 비어 있는 평면 테이블의 첫 적재는 타입이 맞춘 CSV `COPY`로 내보낸다. 빌드 때 페이로드 해시와 키를 검사하고, 운영에서는 건수 가드와 최종 지문 가드가 그대로 돈다. 로컬에서 77만 행 적재 8초, 지문 일치를 확인했다.
+- 2차 적용은 02:14에 시작해 02:57에 커밋됐다(43분, 패키지 59MB). 이어서 기준선 갱신과 GCS 백업을 마쳤다(`DEPLOYMENT_FINALIZE_PASS`).
+- 적용 직후 서비스 뷰 15개가 `permission denied for table edge_flat`로 실패했다. 뷰 소유자가 `service_deploy_um`인데, 새 평면 테이블에는 root 권한만 있었기 때문이다. 03:07에 그래프 테이블과 같은 권한(`service_deploy_um` 읽기, `admin_pipeline` 쓰기, 스키마 USAGE)을 부여해 복구했다. 장애 시간은 약 10분(새벽 3시)이다.
+  - 수정(`serving_flat.py`): 전환 DDL이 적용 시점에 `graph_store_v1`의 스키마·테이블 권한을 평면 테이블로 그대로 복사한다. 운영에서 롤백 트랜잭션으로 같은 ACL이 만들어지는 것을 확인했다.
+- 전환 뒤 Airflow prepare DAG의 `serving_mode` 기본값은 `flat`이다. `graph`로 실행하면 복귀(원본 따라잡기와 뷰 되돌리기)가 일어난다.
+- 확인: `service_read` 역할로 15개 뷰 모두 조회 성공. 출발 키 하나 기준 eligible_edge 조회 23ms(전환 전 약 1.1초).
