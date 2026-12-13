@@ -4,28 +4,55 @@ from time import perf_counter
 import sys
 
 
-# A work with at least this many topics (the 75th percentile of topics per
-# work in the serving graph) is detailed enough that a single-scene explicit
-# topic is likely an event rather than the work's theme.
-EVENT_TOPIC_MIN_TOPICS = 5
-TOPIC_WEIGHT = {"theme": 1.50, "event": 1.00}
+# Topic priority for content roots: "primary" keeps the topic weight (1.5),
+# "secondary" is ordered later with a smaller boost (1.25; 1.0 let
+# personalization drop the only topic slightly more often). Nothing is
+# removed. Priorities come from service_api_v1.topic_priority when that view
+# is deployed (topic feature table / importance evaluation); until then a
+# provisional heuristic fills in. The heuristic does not claim that explicit
+# means "event" or inferred means "core theme": it is a stopgap only.
+TOPIC_WEIGHT = {"primary": 1.50, "secondary": 1.25}
+PROVISIONAL_TOPIC_POLICY = "provisional-evidence-v0"
+# p75 of topics per work in the serving graph (local DB, 2026-12-12).
+PROVISIONAL_MIN_TOPICS = 5
 
 
-def topic_kinds(topic_edges, signals):
-    """Classify a content root's topics without dropping any of them.
-
-    Inferred topics summarise the whole work and count as themes. Explicit
-    topics count as events only in a detailed work; otherwise they keep the
-    theme weight, which was the previous uniform behaviour.
-    """
-    detailed = len({e["neighbor_key"] for e in topic_edges}) >= EVENT_TOPIC_MIN_TOPICS
+def provisional_topic_priority(topic_edges, signals):
+    """Stopgap: in a work with many topics, rank explicit single-scene
+    topics after inferred ones. Works with few topics keep the old order."""
+    detailed = len({e["neighbor_key"] for e in topic_edges}) >= PROVISIONAL_MIN_TOPICS
     return {
         e["neighbor_key"]: (
-            "event" if detailed and signals.get(e["edge_key"], {}).get(
-                "evidence_level") == "explicit" else "theme"
+            "secondary" if detailed and signals.get(e["edge_key"], {}).get(
+                "evidence_level") == "explicit" else "primary"
         )
         for e in topic_edges
     }
+
+
+def load_topic_priority(conn, topic_edges, signals):
+    """Table priorities win where present; the heuristic covers the rest.
+
+    Expected view (optional, not required for this code to run):
+    service_api_v1.topic_priority(topic_key text, priority text
+    CHECK (priority IN ('primary','secondary')), policy_version text).
+    """
+    priorities = provisional_topic_priority(topic_edges, signals)
+    keys = sorted(priorities)
+    if not keys:
+        return priorities
+    if _timed_execute(conn, "topic_priority_view", """
+        SELECT to_regclass('service_api_v1.topic_priority') IS NOT NULL AS ok
+    """, ()).fetchone()["ok"]:
+        priorities.update({
+            r["topic_key"]: r["priority"]
+            for r in _timed_execute(conn, "topic_priority", """
+                SELECT topic_key, priority FROM service_api_v1.topic_priority
+                WHERE topic_key = ANY(%s::text[])
+                  AND priority IN ('primary', 'secondary')
+            """, (keys,))
+        })
+    return priorities
 
 
 def interleave_by_relevance(items, relevance):
@@ -317,8 +344,8 @@ def rank_contextual_neighbors(conn, key, visited=(), source_type=None, *, expand
         """, (signal_keys,))
     } if signal_keys else {}
 
-    kinds = topic_kinds(
-        [e for e in edges if e.get("edge_group") == "CONTENT_TOPIC"], signals
+    priorities = load_topic_priority(
+        conn, [e for e in edges if e.get("edge_group") == "CONTENT_TOPIC"], signals
     ) if key.startswith("content:") else {}
 
     era_labels = {
@@ -359,7 +386,7 @@ def rank_contextual_neighbors(conn, key, visited=(), source_type=None, *, expand
         signal = signals.get(e["edge_key"], {})
         if group == "CONTENT_TOPIC":
             return (signal.get("confidence") != "high",
-                    kinds.get(e["neighbor_key"]) == "event",
+                    priorities.get(e["neighbor_key"]) == "secondary",
                     signal.get("evidence_level") != "explicit",
                     -int(cross))
         return (signal.get("confidence") != "high",
@@ -517,12 +544,12 @@ def rank_contextual_neighbors(conn, key, visited=(), source_type=None, *, expand
     return select_ranked_contextual(
         ordered, conflicts, expandable, key,
         reachable=reachable if content_root else None,
-        topic_kinds=kinds,
+        topic_priorities=priorities,
     )
 
 
 def select_ranked_contextual(
-    ordered, conflicts, expandable, key, reachable=None, topic_kinds=None
+    ordered, conflicts, expandable, key, reachable=None, topic_priorities=None
 ):
     """Resolve mixed duplicates before the final six-candidate cap.
 
@@ -570,8 +597,8 @@ def select_ranked_contextual(
             )
 
             weight = weights.get(kind, 1.0)
-            if kind == "TOPIC" and topic_kinds:
-                weight = TOPIC_WEIGHT[topic_kinds.get(n["node_key"], "theme")]
+            if kind == "TOPIC" and topic_priorities:
+                weight = TOPIC_WEIGHT[topic_priorities.get(n["node_key"], "primary")]
 
             if kind == "ERA" and not any(
                 e.get("era_tier") == "PRIMARY"
