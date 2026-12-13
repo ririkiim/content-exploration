@@ -417,6 +417,24 @@ WHERE e.edge_group='CONTENT_CONCEPT'
           WHERE e.source_key='content:'||b.content_id
             AND e.target_key=b.target_key
       )
+  )
+  -- Re-extracted work: its previous release was replaced, so the topics
+  -- behind a B03-only edge are no longer active. The new topics' links
+  -- are checked by NEW_TOPIC_CONCEPT_MISSING.
+  AND NOT (
+      e.properties->>'membership_origin'
+          IS NOT DISTINCT FROM 'B03_ONLY'
+      AND EXISTS (
+          SELECT 1 FROM enrichment.content_release r
+          WHERE e.source_key='content:'||r.content_id
+            AND NOT r.is_current
+      )
+      AND NOT EXISTS (
+          SELECT 1
+          FROM b03_before b
+          JOIN enrichment.active_topics t USING (topic_id)
+          WHERE e.source_key='content:'||t.content_id
+      )
   );
 
 TABLE b03_final_checks;
