@@ -34,6 +34,10 @@ ENV = {
     "RUN_DIR": "{{ params.run_dir }}",
     "PARENT_BASELINE": "{{ params.parent_baseline or '' }}",
     "MODE": "{{ params.mode }}",
+    # graph: current behaviour. flat: deploy serving_lite_v1 flat tables
+    # and keep graph_store_v1 node/edge frozen remotely. The first flat
+    # run is the cutover; a graph run after flat restores the source views.
+    "AF05_SERVING_MODE": "{{ params.serving_mode }}",
 }
 
 
@@ -63,6 +67,12 @@ with DAG(
             type="string",
             enum=["check", "build"],
             description="Check only or execute local processing",
+        ),
+        "serving_mode": Param(
+            "graph",
+            type="string",
+            enum=["graph", "flat"],
+            description="Remote serving tables: graph (original) or flat",
         ),
     },
 ) as dag:

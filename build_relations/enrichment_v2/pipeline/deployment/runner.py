@@ -12,6 +12,7 @@ from pathlib import Path
 
 from .baseline import file_sha256, load_baseline, require
 from .apply_remote import validate_package, verify_log, write_state
+from .prepare import serving_mode
 
 
 MODULE = "build_relations.enrichment_v2.pipeline.deployment"
@@ -104,6 +105,14 @@ def build(args, run):
         not list(directory.glob("apply_v*.*")),
         "Previous deployment log exists"
     )
+
+    if serving_mode() == "flat":
+        # Rebuild the local flat tables from the local source state
+        # right before the delta reads them.
+        execute(
+            "serving_flat",
+            "--local-db", args.local_db,
+        )
 
     execute(
         "build_delta",

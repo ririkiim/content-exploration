@@ -21,7 +21,7 @@ from .baseline import (
     require,
 )
 from .build_delta import key_text, record_key
-from .prepare import begin_read_only, active_state
+from .prepare import begin_read_only, active_state, FLAT_KEYS
 from ..incremental.export_extraction import connect_local
 
 
@@ -270,14 +270,19 @@ def advance(args):
     require(retained == parents, "Parent snapshot mismatch")
     require(set(tables) <= set(expected), "Missing target guard")
 
-    target_snapshots = set(tables) - set(old["tables"])
+    # Flat tables enter the baseline at a flat cutover and leave it when a
+    # graph run restores the source views; neither is a snapshot.
+    target_snapshots = (
+        set(tables) - set(old["tables"]) - set(FLAT_KEYS)
+    )
 
     require(
         len(target_snapshots) == 3,
         "Unexpected new snapshot coverage"
     )
     require(
-        set(old["tables"]) - set(tables) == parents,
+        set(old["tables"]) - set(tables) - set(FLAT_KEYS)
+        == parents,
         "Unexpected baseline table removal"
     )
 
@@ -400,6 +405,7 @@ def advance(args):
             "run_id": delta["run_id"],
             "snapshot": delta["target_snapshot"],
             "b03_policy": delta["target_b03_policy"],
+            "serving_mode": delta.get("serving_mode", "graph"),
             "parent_baseline": str(base),
             "delta_manifest_sha256": file_sha256(delta_path),
             "deploy_sha256": file_sha256(deploy),

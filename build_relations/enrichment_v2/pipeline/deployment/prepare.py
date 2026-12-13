@@ -57,6 +57,71 @@ VIEW_NAMES = (
 
 RELEASE_TABLE = "graph_store_v1.release"
 
+# Flat serving mode (AF05_SERVING_MODE=flat). The flat tables are deployed
+# incrementally like the other mutable tables, while the original graph tables
+# stay frozen at the cutover state in the remote database. The local database
+# keeps the original tables and views as the full source and rollback origin.
+FLAT_KEYS = {
+    "serving_lite_v1.node_flat": ["node_key"],
+    "serving_lite_v1.edge_flat": ["edge_key"],
+}
+
+GRAPH_TABLES = (
+    "graph_store_v1.node",
+    "graph_store_v1.edge",
+)
+
+SERVICE_VIEW_NAMES = (
+    "service_api_v1.eligible_node",
+    "service_api_v1.eligible_edge",
+    "service_api_v1.explicit_edge",
+    "service_api_v1.filter_edge",
+    "service_api_v1.semantic_edge",
+    "service_api_v1.topic_candidate_edge",
+    "service_api_v1.topic_concept_fallback",
+    "service_api_v1.topic_concept_overlap",
+    "service_api_v1.node",
+    "service_api_v1.contextual_signal",
+    "service_api_v1.feature_concept",
+    "service_api_v1.feature_topic",
+    "service_api_v1.temporal_candidate_edge",
+    "service_api_v1.temporal_hierarchy_edge",
+    "service_api_v1.temporal_exploration_edge",
+)
+
+SERVING_MODES = ("graph", "flat")
+
+
+def serving_mode():
+    mode = os.environ.get("AF05_SERVING_MODE", "graph")
+
+    require(
+        mode in SERVING_MODES,
+        f"Invalid AF05_SERVING_MODE: {mode}",
+    )
+
+    return mode
+
+
+def static_keys(mode):
+    require(mode in SERVING_MODES, f"Invalid serving mode: {mode}")
+
+    if mode == "flat":
+        return {**STATIC_KEYS, **FLAT_KEYS}
+
+    return dict(STATIC_KEYS)
+
+
+def previous_serving_mode(names):
+    tracked = set(FLAT_KEYS) & set(names)
+
+    require(
+        tracked in (set(), set(FLAT_KEYS)),
+        "Partial flat serving baseline",
+    )
+
+    return "flat" if tracked else "graph"
+
 
 def require(condition, message):
     if not condition:
@@ -225,7 +290,7 @@ def collect_states(conn, names):
     return result
 
 
-def verify_counts(states, result):
+def verify_counts(states, result, frozen=()):
     expected = {
         "graph_store_v1.node": result["nodes"],
         "graph_store_v1.edge": result["edges"],
@@ -236,6 +301,9 @@ def verify_counts(states, result):
     }
 
     for name, count in expected.items():
+        if name in frozen:
+            continue
+
         require(
             states[name]["count"] == count,
             f"Local result count mismatch: {name}",

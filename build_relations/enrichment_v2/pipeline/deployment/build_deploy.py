@@ -13,7 +13,14 @@ from pathlib import Path
 
 from .baseline import file_sha256
 from .build_dml import ident, qi, literal, check
-from .prepare import require
+from .prepare import require, FLAT_KEYS
+from .serving_flat import (
+    write_create_tables,
+    write_flat_switch,
+    write_source_restore,
+    write_view_guard,
+    write_flat_graph_checks,
+)
 
 
 def json_literal(value):
@@ -303,12 +310,26 @@ def build(args):
         "Snapshot overlap"
     )
 
+    mode = delta.get("serving_mode", "graph")
+    previous_mode = delta.get("previous_serving_mode", "graph")
+    flat = set(FLAT_KEYS)
+
+    cutover = mode == "flat" and previous_mode == "graph"
+    restore = mode == "graph" and previous_mode == "flat"
+
     require(
-        set(baseline) == (
-            set(tables) - set(targets)
+        set(baseline) - flat == (
+            set(tables) - set(targets) - flat
         ) | set(parents),
         "Baseline coverage mismatch"
     )
+
+    require(
+        (previous_mode == "flat") == (flat <= set(baseline)),
+        "Serving mode baseline mismatch"
+    )
+
+    print("SERVING MODE", mode, "PREVIOUS", previous_mode)
 
     base = Path(delta["baseline"]["source_directory"])
 
@@ -340,9 +361,14 @@ def build(args):
     nodes = tables["graph_store_v1.node"]["after"]
     edges = tables["graph_store_v1.edge"]["after"]
 
+    # In flat mode the remote graph tables stay frozen, so the release
+    # row keeps the frozen counts instead of the local ones.
     require(
-        releases[0]["node_count"] == nodes
-        and releases[0]["edge_count"] == edges,
+        mode == "flat"
+        or (
+            releases[0]["node_count"] == nodes
+            and releases[0]["edge_count"] == edges
+        ),
         "Local graph release count mismatch"
     )
 
@@ -353,8 +379,18 @@ def build(args):
         for action in ("insert", "update", "delete")
     }
 
+    if mode == "flat":
+        changes.update({
+            f"{name.split('.')[1]}_{action}": tables[name][action]
+            for name in FLAT_KEYS
+            for action in ("insert", "update", "delete")
+        })
+        changes["serving_mode"] = "flat"
+
+    # Flat tables are locked while they are deployed; after a
+    # restore they stay in place untouched and untracked.
     locked_tables = sorted(
-        set(baseline) | {
+        (set(baseline) - (flat if mode == "graph" else set())) | {
             "graph_store_v1.release",
             "graph_store_v1.refresh_log",
         }
@@ -482,6 +518,17 @@ SET LOCAL af05.deployment_run_id =
                 "Graph release baseline mismatch"
             )
 
+            # Serving views must be in the state the baseline records.
+            write_view_guard(out, previous_mode == "flat")
+
+            if cutover:
+                write_create_tables(
+                    out, structures, schema["flat_collations"]
+                )
+
+                for name in sorted(flat):
+                    schema_check(out, name, structures[name])
+
             out.write(create_file.read_text() + "\n")
 
             for parent, target in zip(
@@ -561,6 +608,9 @@ SET LOCAL af05.deployment_run_id =
 
                 print("PARENT CHECK GENERATED", name)
 
+            if mode == "flat":
+                write_flat_graph_checks(out)
+
             check(
                 out,
                 """NOT EXISTS (
@@ -575,26 +625,29 @@ SET LOCAL af05.deployment_run_id =
                 "Invalid graph endpoints"
             )
 
-            check(
-                out,
-                """NOT EXISTS (
-                    SELECT 1
-                    FROM graph_store_v1.node
-                    JOIN content_policy_v1.blocked_node
-                      USING (node_key)
-                )""",
-                "Blocked graph node"
-            )
+            # Frozen graph tables may still hold nodes blocked after
+            # the cutover; flat mode checks the served tables instead.
+            if mode == "graph":
+                check(
+                    out,
+                    """NOT EXISTS (
+                        SELECT 1
+                        FROM graph_store_v1.node
+                        JOIN content_policy_v1.blocked_node
+                          USING (node_key)
+                    )""",
+                    "Blocked graph node"
+                )
 
-            check(
-                out,
-                """NOT EXISTS (
-                    SELECT 1 FROM graph_store_v1.edge
-                    WHERE edge_group = 'TOPIC_CONCEPT'
-                      AND general_semantic_eligible
-                )""",
-                "Invalid topic concept eligibility"
-            )
+                check(
+                    out,
+                    """NOT EXISTS (
+                        SELECT 1 FROM graph_store_v1.edge
+                        WHERE edge_group = 'TOPIC_CONCEPT'
+                          AND general_semantic_eligible
+                    )""",
+                    "Invalid topic concept eligibility"
+                )
 
             check(
                 out,
@@ -611,6 +664,15 @@ SET LOCAL af05.deployment_run_id =
             )
 
             out.write(switch_file.read_text() + "\n")
+
+            if cutover:
+                for name in sorted(flat):
+                    out.write(f"ANALYZE {ident(name)};\n")
+
+                write_flat_switch(out, schema["service_views"])
+
+            if restore:
+                write_source_restore(out, schema["service_views"])
 
             for name, definition in schema["views"].items():
                 check(

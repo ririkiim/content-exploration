@@ -10,8 +10,10 @@ from pathlib import Path
 
 from .baseline import file_sha256
 from .prepare import (
-    STATIC_KEYS,
     VIEW_NAMES,
+    FLAT_KEYS,
+    SERVICE_VIEW_NAMES,
+    static_keys,
     dynamic_keys,
     active_state,
     begin_read_only,
@@ -161,7 +163,9 @@ def capture(run, local_db):
     )
 
     require(
-        set(delta["tables"]) == set(STATIC_KEYS) | set(targets),
+        set(delta["tables"])
+        == set(static_keys(delta.get("serving_mode", "graph")))
+        | set(targets),
         "Unexpected delta table coverage"
     )
 
@@ -204,6 +208,45 @@ def capture(run, local_db):
             require(bool(views[name]), f"Missing view: {name}")
             print("VIEW CAPTURE PASS", name, flush=True)
 
+        # Column collations of the flat tables, needed to create them
+        # remotely at a flat cutover (views depend on "C" keys).
+        flat_collations = {}
+
+        for name in sorted(FLAT_KEYS):
+            if name not in tables:
+                continue
+
+            flat_collations[name] = dict(conn.execute("""
+                SELECT a.attname, c.collname
+                FROM pg_attribute a
+                JOIN pg_collation c ON c.oid = a.attcollation
+                WHERE a.attrelid = %s::regclass
+                  AND a.attnum > 0
+                  AND NOT a.attisdropped
+                  AND c.collname <> 'default'
+            """, (name,)).fetchall())
+
+        # Local service views are the original (source) bodies. They are
+        # restored remotely when a graph run follows flat mode.
+        service_views = {}
+
+        for name in SERVICE_VIEW_NAMES:
+            definition, options = conn.execute("""
+                SELECT pg_get_viewdef(c.oid, true), c.reloptions
+                FROM pg_class c
+                WHERE c.oid = %s::regclass
+            """, (name,)).fetchone()
+
+            require(
+                "serving_lite_v1." not in definition,
+                f"Local service view is not a source view: {name}"
+            )
+
+            service_views[name] = {
+                "definition": definition,
+                "options": options or [],
+            }
+
         releases = [
             row[0]
             for row in conn.execute("""
@@ -239,6 +282,8 @@ def capture(run, local_db):
         "target_keys": targets,
         "tables": tables,
         "views": views,
+        "service_views": service_views,
+        "flat_collations": flat_collations,
         "graph_releases": releases,
         "deployment_authorized": False,
     }

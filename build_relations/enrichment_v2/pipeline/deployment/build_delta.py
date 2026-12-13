@@ -23,6 +23,12 @@ from .baseline import (
 
 from .prepare import (
     STATIC_KEYS,
+    FLAT_KEYS,
+    GRAPH_TABLES,
+    SERVICE_VIEW_NAMES,
+    serving_mode,
+    static_keys,
+    previous_serving_mode,
     dynamic_keys,
     active_state,
     begin_read_only,
@@ -203,6 +209,79 @@ def compare_table(conn, name, keys, old, output):
     }
 
 
+def frozen_table(base, name, state, output):
+    """Carry a frozen table forward unchanged: no rows are compared or shipped.
+
+    The deployment still verifies the remote fingerprint against the baseline,
+    so any drift in the frozen remote table stops the deployment.
+    """
+    rows = baseline_rows(base, name, state)
+
+    upsert = output / f"{name}.upsert.csv.gz"
+    delete = output / f"{name}.delete.csv.gz"
+
+    for path in (upsert, delete):
+        with gzip.open(path, "wt", newline=""):
+            pass
+
+    return {
+        "keys": state["keys"],
+        "before": len(rows),
+        "after": len(rows),
+        "insert": 0,
+        "update": 0,
+        "delete": 0,
+        "unchanged": len(rows),
+        "target_fingerprint": state["fingerprint"],
+        "upsert_sha256": file_sha256(upsert),
+        "delete_sha256": file_sha256(delete),
+        "frozen": True,
+    }
+
+
+def verify_flat_source(conn):
+    """The local flat tables must be built from the current local state."""
+    for name in SERVICE_VIEW_NAMES:
+        definition = conn.execute(
+            "SELECT pg_get_viewdef(%s::regclass, false)",
+            (name,)
+        ).fetchone()[0]
+
+        require(
+            "serving_lite_v1." not in definition,
+            f"Local service view must stay on the source tables: {name}"
+        )
+
+    pairs = (
+        (
+            "SELECT count(*) FROM service_api_v1.eligible_node",
+            "SELECT count(*) FROM serving_lite_v1.node_flat",
+        ),
+        (
+            "SELECT count(*) FROM service_api_v1.eligible_edge",
+            "SELECT count(*) FROM serving_lite_v1.edge_flat"
+            " WHERE is_eligible",
+        ),
+        (
+            "SELECT count(*)"
+            " FROM service_api_v1.temporal_hierarchy_edge",
+            "SELECT count(*) FROM serving_lite_v1.edge_flat"
+            " WHERE is_temporal_hierarchy",
+        ),
+    )
+
+    for source, flat in pairs:
+        expected = conn.execute(source).fetchone()[0]
+        actual = conn.execute(flat).fetchone()[0]
+
+        require(
+            expected == actual,
+            f"Stale local flat table: {flat}"
+        )
+
+    print("FLAT SOURCE PASS", flush=True)
+
+
 def build(args):
     run = Path(args.run_dir).resolve()
     base = Path(args.baseline_dir).resolve()
@@ -291,10 +370,27 @@ def build(args):
                 result["b03_policy"]
             )
 
+            mode = serving_mode()
+            previous_mode = previous_serving_mode(states)
+            keys_by_table = static_keys(mode)
+
+            # A flat cutover starts without flat tables in the
+            # baseline; a graph run after flat mode stops tracking
+            # them and catches the frozen tables up instead.
             require(
-                set(states) == set(STATIC_KEYS) | set(parent_keys),
+                set(states) - set(FLAT_KEYS)
+                == set(STATIC_KEYS) | set(parent_keys),
                 "Baseline coverage mismatch"
             )
+
+            print(
+                "SERVING MODE", mode,
+                "PREVIOUS", previous_mode,
+                flush=True
+            )
+
+            if mode == "flat":
+                verify_flat_source(conn)
 
             require(
                 not set(new_keys) & set(states),
@@ -331,13 +427,33 @@ def build(args):
             shutil.rmtree(parent_dir)
 
             # Build changes for mutable deployment tables.
-            for name, keys in STATIC_KEYS.items():
-                require(
-                    states[name]["keys"] == keys,
-                    f"Baseline key mismatch: {name}"
-                )
+            for name, keys in keys_by_table.items():
+                if mode == "flat" and name in GRAPH_TABLES:
+                    require(
+                        states[name]["keys"] == keys,
+                        f"Baseline key mismatch: {name}"
+                    )
 
-                old = baseline_rows(base, name, states[name])
+                    manifests[name] = frozen_table(
+                        base, name, states[name], temp
+                    )
+
+                    print("FROZEN", name,
+                          f"ROWS={manifests[name]['after']}",
+                          flush=True)
+                    continue
+
+                if name in FLAT_KEYS and name not in states:
+                    old = {}  # flat cutover: full initial load
+                else:
+                    require(
+                        states[name]["keys"] == keys,
+                        f"Baseline key mismatch: {name}"
+                    )
+
+                    old = baseline_rows(
+                        base, name, states[name]
+                    )
 
                 meta = compare_table(
                     conn, name, keys, old, temp
@@ -373,7 +489,8 @@ def build(args):
                     name: {"count": meta["after"]}
                     for name, meta in manifests.items()
                 },
-                result
+                result,
+                frozen=GRAPH_TABLES if mode == "flat" else ()
             )
 
         totals = {
@@ -395,6 +512,8 @@ def build(args):
             "parent_b03_policy": int(row[0]),
             "target_snapshot": result["snapshot"],
             "target_b03_policy": result["b03_policy"],
+            "serving_mode": mode,
+            "previous_serving_mode": previous_mode,
             "baseline": baseline,
             "local_active": active,
             "tables": manifests,
