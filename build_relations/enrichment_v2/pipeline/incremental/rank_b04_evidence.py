@@ -12,6 +12,46 @@ WEAK_PATTERN = re.compile(
     r"알 수 없|(제목|부제|목차)만으로|개별 시의? 내용"
 )
 
+# Common-anchor demotion (gt50_keep2_core). A PRIMARY pair with a negative
+# cross-encoder score whose shared evidence is only common (used by more than
+# MAX_DF works) moves to EXPLORATION. Kept: two or more independent pieces of
+# shared evidence, or both topics central to their works. Off until
+# configure_hub_demotion() is called.
+HUB_POLICY = "b04-common-anchor-demotion-v1:gt50_keep2_core"
+HUB = None
+
+
+def _compact(s):
+    return re.sub(r"\s+", "", s or "").casefold()
+
+
+def configure_hub_demotion(population, concept_labels, central_topics, max_df=50):
+    global HUB
+    HUB = {
+        "population": population,
+        "labels": dict(concept_labels),
+        "central": set(map(int, central_topics)),
+        "max_df": max_df,
+    }
+
+
+def hub_keeps(candidate, idf):
+    a, b = pair_key(candidate)
+    if a in HUB["central"] and b in HUB["central"]:
+        return True
+    anchors = [x for x in candidate["shared_anchors"] if x != "시 필사"]
+    names = {_compact(x) for x in anchors}
+    weights = [idf["anchors"].get(x, 0) for x in anchors]
+    for c in candidate["shared_b03_concepts"]:
+        if _compact(HUB["labels"].get(c)) in names:
+            continue
+        weights.append(idf["concepts"].get(c, 0))
+    if len(weights) >= 2:
+        return True
+    n = HUB["population"]
+    return any((n + 1) ** (1 - w) - 1 <= HUB["max_df"] for w in weights)
+
+
 def pair_key(r):
     return int(r["topic_a"]), int(r["topic_b"])
 
@@ -54,6 +94,12 @@ def build_features(candidate, score, idf):
     ):
         tier = "PRIMARY"
     else:
+        tier = "EXPLORATION"
+
+    if (
+        HUB is not None and tier == "PRIMARY" and ce < 0
+        and not hub_keeps(candidate, idf)
+    ):
         tier = "EXPLORATION"
 
     return {

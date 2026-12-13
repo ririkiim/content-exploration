@@ -14,12 +14,14 @@ else:
     from merge_b04_carry import verify_cache
 if __package__:
     from .rank_b04_evidence import (
-        POLICY, SERVING_POLICY, pair_key,
+        POLICY, SERVING_POLICY, HUB_POLICY, pair_key,
+        configure_hub_demotion,
         rank_edges, apply_serving_policy
     )
 else:
     from rank_b04_evidence import (
-        POLICY, SERVING_POLICY, pair_key,
+        POLICY, SERVING_POLICY, HUB_POLICY, pair_key,
+        configure_hub_demotion,
         rank_edges, apply_serving_policy
     )
 
@@ -29,6 +31,57 @@ def write_rows(path, data):
             f.write(json.dumps(
                 r, ensure_ascii=False, allow_nan=False
             ) + "\n")
+
+def hub_demotion_inputs(eligible):
+    """Concept labels and central topics for the common-anchor demotion.
+
+    Central topics: released topics whose extraction marked them 'central'
+    (book topic v2 raw_topic.salience) and topics whose
+    active topic_priority row (service_api_v1.topic_priority) is backed by a
+    'central' salience. Missing tables mean no central protection.
+    """
+    if __package__:
+        from .sync_extraction import connect_local
+    else:
+        from sync_extraction import connect_local
+
+    concepts = sorted({
+        c for r, _ in eligible for c in r["shared_b03_concepts"]
+    })
+    central, sources = set(), {}
+
+    with connect_local() as conn:
+        conn.execute("SET TRANSACTION READ ONLY")
+        labels = dict(conn.execute(
+            "SELECT concept_id, concept_label FROM dictionary_v2.concept "
+            "WHERE concept_id = ANY(%s)", (concepts,)
+        ).fetchall())
+
+        ids = [r[0] for r in conn.execute("""
+            SELECT a.topic_id
+            FROM enrichment.active_topics a
+            JOIN enrichment.topic_candidate t USING (topic_id)
+            WHERE t.raw_topic->>'salience' = 'central'
+        """)]
+        central.update(ids)
+        sources["extraction_salience"] = len(ids)
+
+        if conn.execute(
+            "SELECT to_regclass('service_api_v1.topic_priority') IS NOT NULL "
+            "AND to_regclass('serving_integration_v1.topic_priority_v1') IS NOT NULL"
+        ).fetchone()[0]:
+            ids = [r[0] for r in conn.execute("""
+                SELECT substr(s.topic_key, 7)::bigint
+                FROM service_api_v1.topic_priority v
+                JOIN serving_integration_v1.topic_priority_v1 s
+                  USING (policy_version, topic_key)
+                WHERE s.salience = 'central'
+            """)]
+            central.update(ids)
+            sources["topic_priority"] = len(ids)
+
+    return {"labels": labels, "central": central, "sources": sources}
+
 
 def main():
     parser = argparse.ArgumentParser()
@@ -112,6 +165,8 @@ def main():
     assert candidate_keys == score_keys
     assert len(eligible) == len(scores)
 
+    hub = hub_demotion_inputs(eligible)
+    configure_hub_demotion(idf["population"], hub["labels"], hub["central"])
     features, ranked = rank_edges(eligible, idf)
     serving = apply_serving_policy(ranked, features)
 
@@ -213,6 +268,9 @@ def main():
                     serving_dir / "serving_candidates.jsonl"
                 )
             },
+            "hub_demotion_policy": HUB_POLICY,
+            "hub_central_topics": len(hub["central"]),
+            "hub_central_sources": hub["sources"],
             "quality_gate_passed": False,
             "service_activated": False,
             "db_changed": False
