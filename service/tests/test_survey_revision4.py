@@ -3,7 +3,7 @@ from service.backend.onboarding_genres import representatives
 from service.backend.onboarding_themes import THEMES, expand_themes
 class TestSurvey(unittest.TestCase):
     def test_genres(self):
-        for value,expected in [('SF/판타지',{'SF','판타지'}),('액션/모험',{'액션','모험'}),('SF',{'SF'}),('액션',{'액션'}),('Science Fiction',{'SF'}),('멜로/로맨스',{'로맨스'})]:
+        for value,expected in [('SF/판타지',{'SF','판타지'}),('액션/모험',{'액션','모험'}),('SF',{'SF'}),('액션',{'액션'}),('Science Fiction',{'SF'}),('멜로/로맨스',{'멜로','로맨스'})]:
             self.assertEqual(representatives(value),expected)
     def test_expansion(self):
         names=list(THEMES)[:2]

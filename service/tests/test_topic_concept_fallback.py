@@ -17,13 +17,13 @@ class FallbackTests(unittest.TestCase):
         conn.execute.return_value.fetchone.return_value=None
         self.assertEqual(load_topic_concept_fallback(conn,'topic:1',['content:2']),[])
     def test_path_refs(self):
-        conn=Mock(); conn.execute.side_effect=[[],[],[{'edge_key':'e'}]]
+        conn=Mock(); conn.execute.side_effect=[[],[{'edge_key':'e'}]]
         self.assertEqual(contextual_edge_refs(conn,'topic:1','concept:c'),[{'table':'graph_store_v1.edge','id':'e'}])
-        conn=Mock(); conn.execute.side_effect=[[],[]]
+        conn=Mock(); conn.execute.side_effect=[[]]
         self.assertEqual(contextual_edge_refs(conn,'concept:c','topic:1'),[])
     def test_expandability(self):
         conn=Mock(); bridge=Mock(); bridge.fetchall.return_value=[{'target_key':'concept:c'}]; work=Mock(); work.fetchone.return_value=(1,)
-        conn.execute.side_effect=[[],[],[],bridge,work]
+        conn.execute.side_effect=[[],[],bridge,work]
         self.assertEqual(contextual_expandable_keys(conn,['topic:1'],['content:2']),{'topic:1'})
     def test_rag(self):
         conn=Mock(); conn.execute.side_effect=[[],[],[],[{'edge_key':'e','edge_group':'TOPIC_CONCEPT','relation_type':'TOPIC_CONCEPT_FALLBACK'}],[]]
