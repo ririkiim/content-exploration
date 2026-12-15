@@ -1,0 +1,21 @@
+{
+  "purpose": "키워드→QID 매핑 검증 파일럿",
+  "selected_terms": 50,
+  "selected_mapping_candidates": 112,
+  "group_counts": {
+    "SELF_CLUSTER": 10,
+    "MULTI_HIGH_DF": 15,
+    "MULTI_LOW_DF": 15,
+    "SINGLE": 10
+  },
+  "participating_candidates": 72,
+  "competing_only_candidates": 40,
+  "review_status": "NOT_STARTED",
+  "selection_method": "위험 유형별 층화 + 기존 review_score 순위. 무작위 표본이나 대표성 있는 성능 평가 표본은 아님.",
+  "safety": {
+    "database_writes": false,
+    "network_calls": 0,
+    "llm_calls": 0,
+    "automatic_approval": false
+  }
+}

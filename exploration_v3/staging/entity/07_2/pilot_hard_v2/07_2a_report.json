@@ -1,0 +1,48 @@
+{
+  "pipeline_step": "07_2a",
+  "version": "07_2a_v2_hard_controls",
+  "inputs": {
+    "candidates": {
+      "path": "/Users/rim/Desktop/workspace/content-exploration/exploration_v3/staging/entity/06_2/06_2_ranked_candidates.csv",
+      "sha256": "895265e996c3583e76bb8d8bdb8154e6bf2f136aeab920588f823cdcccb74ca7"
+    },
+    "contexts": {
+      "path": "/Users/rim/Desktop/workspace/content-exploration/exploration_v3/staging/entity/07_1/07_1_keyword_contexts.csv",
+      "sha256": "7140ddbac90a35eec7e7da82bad10fe745b1fe58b7562b81c367d2bd29f95793"
+    },
+    "summary": {
+      "path": "/Users/rim/Desktop/workspace/content-exploration/exploration_v3/staging/entity/07_1/07_1_term_summary.csv",
+      "sha256": "52ecc178a324a15c8725cd340ef211f3f1e09f3fb43e0a8138e5977c5a748b44"
+    }
+  },
+  "selection_method": "PRIORITY_PLUS_BALANCED_DIAGNOSTIC_PILOT",
+  "selection_seed": 42,
+  "requested_pilot_terms": 40,
+  "selected_terms": 40,
+  "real_candidate_requests": 126,
+  "control_requests": 42,
+  "total_validation_requests": 168,
+  "selected_low_sample_terms": 12,
+  "selected_multi_candidate_terms": 25,
+  "selection_reason_counts": {
+    "PRIORITY_AMBIGUITY": 6,
+    "MULTI_CANDIDATE": 12,
+    "LOW_SAMPLE": 11,
+    "SINGLE_CANDIDATE": 11
+  },
+  "max_overview_chars": 1500,
+  "truncated_context_rows": 0,
+  "control_policy": "SYNTHETIC_OTHER_TERM_QID",
+  "control_labels_verified": false,
+  "hard_controls_verified_qids": [
+    "Q7565",
+    "Q8436"
+  ],
+  "hard_controls_count": 2,
+  "random_controls_count": 40,
+  "control_expectations_are_ground_truth": false,
+  "hash_chain_verified": false,
+  "hash_chain_status": "NOT_CHECKED",
+  "llm_calls": 0,
+  "auto_approved_qids": 0
+}

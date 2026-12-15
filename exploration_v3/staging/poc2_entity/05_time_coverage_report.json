@@ -1,0 +1,145 @@
+{
+  "input": {
+    "total_contents_reference": 43601,
+    "keyword_rows": 125152,
+    "keyword_terms": 19442,
+    "parsed_time_terms": 74,
+    "review_time_terms": 32
+  },
+  "coverage": {
+    "contents_with_any_keyword": 20351,
+    "contents_with_parsed_time": 1223,
+    "contents_with_confirmed_time": 639,
+    "contents_with_provisional_time": 731,
+    "contents_with_review_time": 339,
+    "parsed_coverage_all_pct": 2.8,
+    "parsed_coverage_keyworded_pct": 6.01,
+    "confirmed_coverage_all_pct": 1.47,
+    "confirmed_coverage_keyworded_pct": 3.14,
+    "review_only_contents": 98,
+    "provisional_only_contents": 584
+  },
+  "hub_risk": {
+    "sum_term_potential_pairs": 206065,
+    "note": "Term-level pair counts are summed. The same content pair may appear under multiple terms.",
+    "top_15_terms": [
+      {
+        "term": "일제강점기",
+        "content_count": 383,
+        "potential_pairs": 73153,
+        "status": "provisional"
+      },
+      {
+        "term": "일제시대",
+        "content_count": 381,
+        "potential_pairs": 72390,
+        "status": "provisional"
+      },
+      {
+        "term": "조선시대",
+        "content_count": 287,
+        "potential_pairs": 41041,
+        "status": "provisional"
+      },
+      {
+        "term": "1950년대",
+        "content_count": 119,
+        "potential_pairs": 7021,
+        "status": "parsed"
+      },
+      {
+        "term": "1940년대",
+        "content_count": 100,
+        "potential_pairs": 4950,
+        "status": "parsed"
+      },
+      {
+        "term": "1980년대",
+        "content_count": 64,
+        "potential_pairs": 2016,
+        "status": "parsed"
+      },
+      {
+        "term": "1930년대",
+        "content_count": 50,
+        "potential_pairs": 1225,
+        "status": "parsed"
+      },
+      {
+        "term": "1970년대",
+        "content_count": 40,
+        "potential_pairs": 780,
+        "status": "parsed"
+      },
+      {
+        "term": "고려시대",
+        "content_count": 38,
+        "potential_pairs": 703,
+        "status": "provisional"
+      },
+      {
+        "term": "1960년대",
+        "content_count": 37,
+        "potential_pairs": 666,
+        "status": "parsed"
+      },
+      {
+        "term": "1920년대",
+        "content_count": 32,
+        "potential_pairs": 496,
+        "status": "parsed"
+      },
+      {
+        "term": "1980s",
+        "content_count": 23,
+        "potential_pairs": 253,
+        "status": "parsed"
+      },
+      {
+        "term": "15th century",
+        "content_count": 21,
+        "potential_pairs": 210,
+        "status": "parsed"
+      },
+      {
+        "term": "17th century",
+        "content_count": 19,
+        "potential_pairs": 171,
+        "status": "parsed"
+      },
+      {
+        "term": "1990s",
+        "content_count": 19,
+        "potential_pairs": 171,
+        "status": "parsed"
+      }
+    ]
+  },
+  "content_distribution": {
+    "contents_with_2plus_time_terms": 456,
+    "time_term_count_distribution": {
+      "1": 767,
+      "2": 317,
+      "3": 119,
+      "4": 20
+    }
+  },
+  "ambiguous_term_frequency": {
+    "2000년대": 3,
+    "2000s": 6,
+    "1900년대": 12,
+    "1900s": 2,
+    "1200년대": 1,
+    "1400년대": 1,
+    "1700년대": 2,
+    "1800년대": 12
+  },
+  "source_distribution": {
+    "kmdb": 1076,
+    "tmdb": 199
+  },
+  "sanity_checks": {
+    "21st_century_in_terms": false,
+    "21st_century_in_parsed": false
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "interpretation": "단일 QID 후보를 이용한 키워드 쌍 관계 분석. 관계의 의미와 유용성은 검증 전 상태.",
+  "input_qid_relations": 751,
+  "strict_qid_relations": 247,
+  "multi_only_qid_relations": 504,
+  "strict_by_property": {
+    "P279": 205,
+    "P361": 42
+  },
+  "self_term_evidence_rows": 0,
+  "distinct_directed_term_edges": 587,
+  "eligible_term_edges": 568,
+  "flagged_term_edges": {
+    "HUB": 14,
+    "META": 5
+  },
+  "eligible_distinct_terms": 473,
+  "eligible_content_count": 3809,
+  "eligible_content_coverage_percent": 18.72,
+  "raw_potential_content_pairs": 59642,
+  "a0_existing_content_pairs": 7309,
+  "a0_new_potential_content_pairs": 52333,
+  "same_baseline": "NOT_COMPUTED",
+  "validation_status": "UNVERIFIED",
+  "database_writes": false
+}

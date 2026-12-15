@@ -1,0 +1,50 @@
+{
+  "pair_reports": [
+    {
+      "pair": [
+        "일제시대",
+        "일제강점기"
+      ],
+      "a_total": 381,
+      "b_total": 383,
+      "a_only": 20,
+      "b_only": 22,
+      "both": 361,
+      "union": 403,
+      "same_cross_pairs": 440,
+      "already_connected_in_a0": 37,
+      "net_new_pairs_vs_a0": 403,
+      "seed_neighbor_increase": {
+        "min": 0,
+        "mean": 2.0,
+        "max": 22,
+        "seeds_with_increase": 42,
+        "seeds_total": 403
+      }
+    },
+    {
+      "pair": [
+        "이조시대",
+        "조선시대"
+      ],
+      "a_total": 197,
+      "b_total": 287,
+      "a_only": 5,
+      "b_only": 95,
+      "both": 192,
+      "union": 292,
+      "same_cross_pairs": 475,
+      "already_connected_in_a0": 143,
+      "net_new_pairs_vs_a0": 332,
+      "seed_neighbor_increase": {
+        "min": 0,
+        "mean": 2.27,
+        "max": 94,
+        "seeds_with_increase": 100,
+        "seeds_total": 292
+      }
+    }
+  ],
+  "unique_net_new_pairs_across_both": 735,
+  "note": "A0 = 정규화 키워드의 정확 일치. 출처 간 신규 연결은 실제 콘텐츠 출처 매핑이 확인되지 않아 계산하지 않음."
+}

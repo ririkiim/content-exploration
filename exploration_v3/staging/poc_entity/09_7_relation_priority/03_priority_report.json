@@ -1,0 +1,22 @@
+{
+  "total_pairs": 587,
+  "priority_counts": {
+    "HIGH_RISK": 140,
+    "REVIEW": 393,
+    "LOW_RISK": 54
+  },
+  "top_reason_codes": {
+    "MULTI_CANDIDATE": 440,
+    "TARGET_NOT_EXACT_LABEL": 284,
+    "SOURCE_NOT_EXACT_LABEL": 253,
+    "HUB": 140,
+    "HIGH_CONTENT_COUNT": 140,
+    "QID_RELATION_EXCLUDED": 140,
+    "OVERLAPPING_TERMS": 39,
+    "META_TERM": 23,
+    "META": 5
+  },
+  "auto_approved": 0,
+  "database_modified": false,
+  "note": "LOW_RISK means no detected heuristic flags. It does not mean a semantically verified relation. Potential content pairs are not new connections."
+}

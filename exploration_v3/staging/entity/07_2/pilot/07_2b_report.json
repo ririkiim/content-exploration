@@ -1,0 +1,21 @@
+{
+  "pipeline_step": "07_2b",
+  "version": "07_2b_v1",
+  "input": {
+    "path": "/Users/rim/Desktop/workspace/content-exploration/exploration_v3/staging/entity/07_2/pilot/07_2a_validation_inputs.jsonl",
+    "sha256": "39ee026a500da49387e0f40194128cb91072578acd330b245bf9ad3e636b7ea6"
+  },
+  "model": "gpt-5.6",
+  "requested_limit": 3,
+  "attempted_requests": 3,
+  "successful_requests": 3,
+  "failed_requests": 0,
+  "previously_completed_requests": 0,
+  "new_usage": {
+    "input_tokens": 13706,
+    "output_tokens": 4798
+  },
+  "auto_approved_qids": 0,
+  "db_writes": 0,
+  "candidate_selection_policy": "NO_AUTOMATIC_APPROVAL"
+}

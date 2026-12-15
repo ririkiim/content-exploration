@@ -1,0 +1,38 @@
+{
+  "interpretation": "관계 참여 매핑 및 경쟁 QID의 검증 범위 분석. 매핑 승인이나 의미적 타당성 판정이 아님.",
+  "input_validation": {
+    "total_terms": 19442,
+    "terms_without_candidate": 16909,
+    "terms_with_candidate": 2533,
+    "unique_candidate_terms": 1522,
+    "multi_candidate_terms": 1011,
+    "candidate_pairs": 5989
+  },
+  "relation_edges": {
+    "total": 587,
+    "eligible": 568,
+    "flagged": 19,
+    "invalid_evidence": 0,
+    "missing_candidate_references": 0
+  },
+  "mapping_scope": {
+    "participating_terms": 473,
+    "participating_mapping_pairs": 473,
+    "scope_pairs_including_competitors": 473,
+    "competing_only_pairs": 0,
+    "scope_terms_df_ge_5": 217,
+    "scope_terms_df_lt_5": 256
+  },
+  "content_coverage": {
+    "mapped_content_universe": 20351,
+    "all_candidate_covered_contents": 17078,
+    "relation_scope_covered_contents": 3809,
+    "relation_scope_df_ge_5_covered_contents": 3469
+  },
+  "safety": {
+    "database_writes": false,
+    "wikidata_calls": 0,
+    "llm_calls": 0,
+    "automatic_approval": false
+  }
+}

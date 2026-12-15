@@ -1,0 +1,84 @@
+{
+  "base_dictionary": {
+    "terms": 19442,
+    "unique_term_ids": 19442,
+    "concepts": 19394,
+    "unique_concept_ids": 19394,
+    "mapping_rows": 19433,
+    "unique_mapping_pairs": 19433,
+    "term_status_counts": {
+      "SINGLETON": 19044,
+      "TEMPORAL": 59,
+      "DATA_ERROR": 9,
+      "GROUPED": 78,
+      "METADATA": 91,
+      "DEFERRED": 161
+    },
+    "mapping_rows_by_term_status": {
+      "SINGLETON": 19044,
+      "TEMPORAL": 59,
+      "GROUPED": 78,
+      "METADATA": 91,
+      "DEFERRED": 161
+    },
+    "deferred_term_count": 161,
+    "deferred_with_mapping": 161,
+    "data_error_term_count": 9,
+    "data_error_with_mapping": 0
+  },
+  "content_terms": {
+    "raw_rows": 125152,
+    "unique_content_term_pairs": 125139,
+    "duplicate_pair_rows": 13,
+    "raw_rows_by_term_status": {
+      "SINGLETON": 116202,
+      "DEFERRED": 1733,
+      "METADATA": 6117,
+      "GROUPED": 382,
+      "TEMPORAL": 674,
+      "DATA_ERROR": 44
+    },
+    "unique_pairs_by_term_status": {
+      "SINGLETON": 116189,
+      "METADATA": 6117,
+      "GROUPED": 382,
+      "TEMPORAL": 674,
+      "DEFERRED": 1733,
+      "DATA_ERROR": 44
+    },
+    "rows_by_source": {
+      "kmdb": 103975,
+      "tmdb": 21177
+    },
+    "mapping_status_column": "mapping_status",
+    "mapping_status_counts": {
+      "MAPPED": 125152
+    },
+    "reference_count_123375_difference": 1777
+  },
+  "pilot_07_2c": {
+    "found": true,
+    "path": "/Users/rim/Desktop/workspace/content-exploration/exploration_v3/staging/entity/07_2/pilot_v2_4/07_2c/07_2c_content_senses.csv",
+    "source_rows": 309,
+    "unique_content_contexts": 305,
+    "status_counts": {
+      "RESOLVED": 252,
+      "INSUFFICIENT": 46,
+      "AMBIGUOUS": 11
+    },
+    "matched_contexts": 305,
+    "unmatched_contexts": 0,
+    "unmatched_examples": []
+  },
+  "integrity": {
+    "dangling_mapping_term_ids": 0,
+    "dangling_mapping_concept_ids": 0,
+    "dangling_content_term_ids": 0,
+    "duplicate_term_ids": 0,
+    "duplicate_concept_ids": 0,
+    "duplicate_mapping_pairs": 0
+  },
+  "original_files_modified": false,
+  "llm_calls": 0,
+  "new_concepts": 0
+}

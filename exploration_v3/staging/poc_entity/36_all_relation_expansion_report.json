@@ -1,0 +1,35 @@
+{
+  "interpretation": "필터 이전 전체 QID 관계의 키워드 쌍 확장. 매핑 및 관계의 의미적 타당성은 검증되지 않음.",
+  "input_qid_relations": 751,
+  "distinct_qid_relations": 751,
+  "expanded_qid_relations": 751,
+  "expanded_qid_relations_by_property": {
+    "P279": 625,
+    "P361": 126
+  },
+  "zero_expansion_qid_relations": 0,
+  "expanded_rows": 3244,
+  "mapping_layers": {
+    "M": 2654,
+    "S": 590
+  },
+  "distinct_participating_terms": 1306,
+  "s_layer_terms": 486,
+  "m_layer_terms": 1197,
+  "filter_reason_counts": {
+    "MULTI_QID": 2654,
+    "HUB": 311,
+    "ORIGINAL_HUB_LIMIT": 1040,
+    "META": 114,
+    "SELF_TERM": 210,
+    "PAIR_LIMIT": 14
+  },
+  "flagged_rows": 2799,
+  "unflagged_rows": 445,
+  "safety": {
+    "database_writes": false,
+    "wikidata_calls": 0,
+    "llm_calls": 0,
+    "automatic_approval": false
+  }
+}

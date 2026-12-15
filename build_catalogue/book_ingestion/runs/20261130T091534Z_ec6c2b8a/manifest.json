@@ -1,0 +1,21 @@
+{
+  "run_id": "20261130T091534Z_ec6c2b8a",
+  "started_at": "2026-11-30T09:15:34.740169+00:00",
+  "mode": "DRY_RUN",
+  "input_editions": 62240,
+  "input_hashes": {
+    "book_editions_v1_screened.jsonl": "f55ed505c41e95247eb3ce6bec8c73ea69174f94471c7568b78a89c8cc36ba65",
+    "yes24_books_merged.jsonl": "df7e176d82259c2ad47e8977bfdc346f8102b889cf21141ba1ce55b2dc7c70c4",
+    "data4library_book_details.jsonl": "4fb8cb33d8fc24e16399803f8a382a64527967b2f975fc578e00916319174211",
+    "data4library_book_keywords.jsonl": "c2b81f2089cee0b8735728bc00a0077287c8adbc9a3b63223f40327fb72a6989"
+  },
+  "loader_hash": "5efae7e541a4d0ea4391f06e08ba4ed060ee355794cdc85801a7fd3e419e5e86",
+  "group_code_hash": "5537e393f4530d02fa3db4ba98e1e1d3eb58de6ce106c057c83d9ed8b6165f10",
+  "screen_code_hash": "f52760a1e7145553785a11feb2e85e3df448f12cdfa14c98752d0a8ce032e9a8",
+  "batch_size": 5000,
+  "limit": 0,
+  "status": "FAILED",
+  "error_type": "OperationalError",
+  "error_message": "connection failed: connection to server at \"::1\", port 5433 failed: could not receive data from server: Connection refused\nMultiple connection attempts failed. All failures were:\n- host: 'localhost', port: '5433', hostaddr: '127.0.0.1': connection failed: connection to server at \"127.0.0.1\", port 5433 failed: could not receive data from server: Connection refused\n- host: 'localhost', port: '5433', hostaddr: '::1': connection failed: connection to server at \"::1\", port 5433 failed: could not receive data from server: Connection refused",
+  "finished_at": "2026-11-30T09:15:34.748829+00:00"
+}

@@ -1,0 +1,52 @@
+{
+  "pipeline_step": "06_2",
+  "version": "06_2_v2",
+  "input_file": "/Users/rim/Desktop/workspace/content-exploration/exploration_v3/staging/entity/06_1_candidates.csv",
+  "input_sha256": "8db24b5e4238c650f9ab46f12f7af9434199730a02ec3e0f084f2acc15f3c2ec",
+  "config_sha256": "2f927b4ca6de5d6d62be6be1a08983e95b75dfc9f89ed82b79dfe9de35cc0051",
+  "config": {
+    "version": "06_2_v2",
+    "mode": "signals_only",
+    "ranking_enabled": false,
+    "auto_selection_enabled": false
+  },
+  "input_candidates": 515,
+  "output_candidates": 515,
+  "terms": 172,
+  "terms_with_multiple_qids": 100,
+  "candidate_route_counts": {
+    "DEFERRED": 184,
+    "DOCUMENT": 8,
+    "ENTITY": 42,
+    "NAME": 36,
+    "TOPIC": 88,
+    "WORK": 157
+  },
+  "type_status_counts": {
+    "CLASS_LIKE_INFERRED": 53,
+    "MAPPED": 278,
+    "NO_P31": 6,
+    "UNMAPPED_P31": 178
+  },
+  "signal_counts": {
+    "ALIAS_MATCH": 107,
+    "CASEFOLD_MATCH": 216,
+    "EN_DESCRIPTION_AVAILABLE": 501,
+    "KO_DESCRIPTION_AVAILABLE": 197,
+    "LABEL_MATCH": 408,
+    "MULTIPLE_QIDS": 443,
+    "RAW_MATCH": 298,
+    "REVIEW_FLAGGED_BY_06_1": 490,
+    "ROUTE_DEFERRED": 184,
+    "ROUTE_DOCUMENT": 8,
+    "ROUTE_ENTITY": 42,
+    "ROUTE_NAME": 36,
+    "ROUTE_TOPIC": 88,
+    "ROUTE_WORK": 157,
+    "TYPE_STATUS_CLASS_LIKE_INFERRED": 53,
+    "TYPE_STATUS_MAPPED": 278,
+    "TYPE_STATUS_NO_P31": 6,
+    "TYPE_STATUS_UNMAPPED_P31": 178
+  },
+  "note": "Signals describe candidate metadata only. No semantic score, ranking, or automatic QID selection is performed."
+}

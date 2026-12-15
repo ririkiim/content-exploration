@@ -1,0 +1,89 @@
+
+{
+  "rule_version": "risk_v3",
+  "short_thresholds": {
+    "ko": 2,
+    "en": 4
+  },
+  "excluded_p31": [
+    "Q4167836",
+    "Q4167410",
+    "Q13406463"
+  ],
+  "type_map": {
+    "Q5": ["PERSON"],
+    "Q11424": ["WORK"],
+    "Q5398426": ["WORK"],
+    "Q571": ["WORK"],
+    "Q7725634": ["WORK"],
+    "Q482994": ["WORK"],
+    "Q7889": ["WORK"],
+    "Q13442814": ["DOCUMENT"],
+    "Q3305213": ["WORK"],
+    "Q16521": ["TAXON"],
+    "Q55983715": ["LIFEFORM"],
+    "Q28640": ["OCCUPATION"],
+    "Q12737077": ["OCCUPATION"],
+    "Q16334295": ["GROUP"],
+    "Q151885": ["CONCEPT"],
+    "Q202444": ["NAME"],
+    "Q101352": ["NAME"],
+    "Q12308941": ["NAME"],
+    "Q11879590": ["NAME"],
+    "Q134556": ["WORK"],
+    "Q105543609": ["WORK"],
+    "Q21191270": ["WORK"],
+    "Q3331189": ["DOCUMENT"],
+    "Q1980247": ["DOCUMENT"],
+    "Q41298": ["WORK"],
+    "Q15632617": ["CHARACTER"],
+    "Q95074": ["CHARACTER"],
+    "Q515": ["PLACE"],
+    "Q6256": ["PLACE"],
+    "Q82794": ["PLACE"],
+    "Q1093829": ["PLACE"],
+    "Q43229": ["ORGANIZATION"],
+    "Q215380": ["ORGANIZATION"],
+    "Q7278": ["ORGANIZATION"],
+    "Q188451": ["CONCEPT"],
+    "Q11862829": ["CONCEPT"],
+    "Q201658": ["CONCEPT"],
+    "Q968159": ["CONCEPT"],
+    "Q31629": ["CONCEPT"],
+    "Q32880": ["CONCEPT"],
+    "Q11514315": ["TIME_PERIOD"],
+    "Q202866": ["WORK"],
+    "Q5633421": ["DOCUMENT"],
+    "Q928830": ["PLACE"]
+  },
+  "topic_types": [
+    "CONCEPT",
+    "OCCUPATION",
+    "GROUP",
+    "TAXON",
+    "LIFEFORM"
+  ],
+"entity_types": [
+  "PERSON",
+  "CHARACTER",
+  "PLACE",
+  "ORGANIZATION"
+],
+"name_types": [
+  "NAME"
+],
+"work_types": [
+  "WORK"
+],
+"document_types": [
+  "DOCUMENT"
+],
+"time_period_types": [
+    "TIME_PERIOD"
+],
+  "p279_fallback": {
+  "enabled": true,
+  "assigned_type": "CLASS_LIKE",
+  "route": "TOPIC"
+}
+}

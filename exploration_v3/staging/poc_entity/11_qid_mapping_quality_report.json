@@ -1,0 +1,177 @@
+{
+  "interpretation": "오프라인 QID 후보 품질 진단. QID 연결은 검증된 SAME이 아니며, 관계도 검증 전 후보임.",
+  "coverage": {
+    "total_terms": 19442,
+    "total_contents_with_keywords": 20351,
+    "status_term_counts": {
+      "NONE": 16909,
+      "CANDIDATE_UNIQUE": 1522,
+      "CANDIDATE_MULTI": 1011
+    },
+    "status_content_counts": {
+      "NONE": 18284,
+      "CANDIDATE_UNIQUE": 10557,
+      "CANDIDATE_MULTI": 14062
+    },
+    "contents_with_unique_candidate": 10557,
+    "contents_with_multi_candidate": 14062,
+    "contents_with_any_candidate": 17078
+  },
+  "qid_group_stats": {
+    "distinct_qids": 4359,
+    "qids_with_multiple_terms": 1177,
+    "qids_with_multi_candidates": 3728
+  },
+  "relation_stats": {
+    "total": 751,
+    "properties": {
+      "P279": 625,
+      "P361": 126
+    },
+    "flags": {
+      "MULTI_CANDIDATE": 696,
+      "HUB": 150,
+      "HIGH_CONTENT_COUNT": 150,
+      "META_TERM": 58,
+      "OVERLAPPING_TERMS": 177
+    }
+  },
+  "stratified_sample": {
+    "LOW": {
+      "population": 646,
+      "sampled": 25
+    },
+    "MEDIUM": {
+      "population": 507,
+      "sampled": 25
+    },
+    "HIGH": {
+      "population": 369,
+      "sampled": 25
+    }
+  },
+  "p31_pair_top20": [
+    {
+      "property": "P279",
+      "source_p31": "UNKNOWN",
+      "target_p31": "UNKNOWN",
+      "count": 62
+    },
+    {
+      "property": "P279",
+      "source_p31": "Q12737077",
+      "target_p31": "Q12737077",
+      "count": 44
+    },
+    {
+      "property": "P279",
+      "source_p31": "Q28640",
+      "target_p31": "Q28640",
+      "count": 36
+    },
+    {
+      "property": "P279",
+      "source_p31": "Q28640",
+      "target_p31": "Q12737077",
+      "count": 31
+    },
+    {
+      "property": "P279",
+      "source_p31": "Q12737077",
+      "target_p31": "Q28640",
+      "count": 17
+    },
+    {
+      "property": "P279",
+      "source_p31": "Q201658",
+      "target_p31": "UNKNOWN",
+      "count": 16
+    },
+    {
+      "property": "P279",
+      "source_p31": "Q4164871",
+      "target_p31": "Q12737077",
+      "count": 12
+    },
+    {
+      "property": "P279",
+      "source_p31": "Q171318",
+      "target_p31": "Q171318",
+      "count": 12
+    },
+    {
+      "property": "P279",
+      "source_p31": "Q7777573",
+      "target_p31": "Q4263830",
+      "count": 11
+    },
+    {
+      "property": "P279",
+      "source_p31": "Q66715801",
+      "target_p31": "Q12737077",
+      "count": 10
+    },
+    {
+      "property": "P279",
+      "source_p31": "Q12737077",
+      "target_p31": "Q4164871",
+      "count": 9
+    },
+    {
+      "property": "P279",
+      "source_p31": "Q4164871",
+      "target_p31": "Q28640",
+      "count": 9
+    },
+    {
+      "property": "P279",
+      "source_p31": "Q28640",
+      "target_p31": "Q4164871",
+      "count": 9
+    },
+    {
+      "property": "P279",
+      "source_p31": "UNKNOWN",
+      "target_p31": "Q17197366",
+      "count": 8
+    },
+    {
+      "property": "P279",
+      "source_p31": "UNKNOWN",
+      "target_p31": "Q130324710",
+      "count": 8
+    },
+    {
+      "property": "P279",
+      "source_p31": "UNKNOWN",
+      "target_p31": "Q1920219",
+      "count": 8
+    },
+    {
+      "property": "P279",
+      "source_p31": "Q201658",
+      "target_p31": "Q201658",
+      "count": 8
+    },
+    {
+      "property": "P279",
+      "source_p31": "UNKNOWN",
+      "target_p31": "Q1047113",
+      "count": 8
+    },
+    {
+      "property": "P279",
+      "source_p31": "UNKNOWN",
+      "target_p31": "Q2135465",
+      "count": 8
+    },
+    {
+      "property": "P279",
+      "source_p31": "Q4164871",
+      "target_p31": "Q4164871",
+      "count": 7
+    }
+  ],
+  "precision": "NOT_EVALUATED",
+  "database_writes": false
+}

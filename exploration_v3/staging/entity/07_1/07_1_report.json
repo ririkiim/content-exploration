@@ -1,0 +1,138 @@
+{
+  "pipeline_step": "07_1",
+  "version": "07_1_v3_1",
+  "inputs": {
+    "candidates": {
+      "path": "/Users/rim/Desktop/workspace/content-exploration/exploration_v3/staging/entity/06_2/06_2_ranked_candidates.csv",
+      "sha256": "895265e996c3583e76bb8d8bdb8154e6bf2f136aeab920588f823cdcccb74ca7"
+    },
+    "keywords": {
+      "path": "/Users/rim/Desktop/workspace/content-exploration/exploration_v3/content_keyword_export.csv",
+      "sha256": "9e4915a4a1c7c11d53b08a48d228d7d9aa47b2f845c0ac585677439f0c49c194"
+    },
+    "metadata": {
+      "path": "/Users/rim/Desktop/workspace/content-exploration/exploration_v3/staging/entity/07_content_metadata.csv",
+      "sha256": "73c2d87bc0a907e3bae41a0c72cf6486b6ad252d5433fa79ff91f87bb22d5fe4"
+    },
+    "canonical_map": null
+  },
+  "content_identity_policy": "GLOBAL_CONTENT_ID",
+  "input_candidates": 515,
+  "target_terms": 172,
+  "input_keyword_rows": 125152,
+  "all_context_rows": 2854,
+  "sampled_context_rows": 1486,
+  "terms_with_context": 172,
+  "terms_with_overview": 170,
+  "sampled_overview_ratio": 0.9664,
+  "min_selected_overview_ratio": 0.0,
+  "content_df_distribution": {
+    "0": 0,
+    "1": 33,
+    "2": 9,
+    "3-9": 62,
+    "10+": 68
+  },
+  "sample_status_counts": {
+    "SUFFICIENT_COUNT": 130,
+    "LOW_SAMPLE": 42
+  },
+  "sampling_method_counts": {
+    "ALL_CONTENTS": 147,
+    "SEEDED_STRATIFIED_ROUND_ROBIN": 25
+  },
+  "sampling_seed": 42,
+  "max_contexts": 20,
+  "max_other_keywords": 20,
+  "canonical_mapping_provided": false,
+  "multi_keyword_source_content_count": 1432,
+  "multi_keyword_source_content_examples": {
+    "45183": [
+      "kmdb",
+      "tmdb"
+    ],
+    "45198": [
+      "kmdb",
+      "tmdb"
+    ],
+    "45207": [
+      "kmdb",
+      "tmdb"
+    ],
+    "45225": [
+      "kmdb",
+      "tmdb"
+    ],
+    "45226": [
+      "kmdb",
+      "tmdb"
+    ],
+    "45227": [
+      "kmdb",
+      "tmdb"
+    ],
+    "45259": [
+      "kmdb",
+      "tmdb"
+    ],
+    "45266": [
+      "kmdb",
+      "tmdb"
+    ],
+    "45269": [
+      "kmdb",
+      "tmdb"
+    ],
+    "45282": [
+      "kmdb",
+      "tmdb"
+    ],
+    "45300": [
+      "kmdb",
+      "tmdb"
+    ],
+    "45346": [
+      "kmdb",
+      "tmdb"
+    ],
+    "45355": [
+      "kmdb",
+      "tmdb"
+    ],
+    "45367": [
+      "kmdb",
+      "tmdb"
+    ],
+    "45399": [
+      "kmdb",
+      "tmdb"
+    ],
+    "45402": [
+      "kmdb",
+      "tmdb"
+    ],
+    "45403": [
+      "kmdb",
+      "tmdb"
+    ],
+    "45411": [
+      "kmdb",
+      "tmdb"
+    ],
+    "45413": [
+      "kmdb",
+      "tmdb"
+    ],
+    "45415": [
+      "kmdb",
+      "tmdb"
+    ]
+  },
+  "raw_source_content_links": 2863,
+  "unique_term_content_contexts": 2854,
+  "merged_duplicate_source_links": 9,
+  "hash_chain_verified": false,
+  "hash_chain_status": "NOT_CHECKED",
+  "llm_calls": 0,
+  "auto_approved_qids": 0
+}

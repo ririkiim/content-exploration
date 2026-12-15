@@ -1,0 +1,82 @@
+{
+  "interpretation": "전체 관계 후보의 S/M/H 범위 분석. 매핑 승인 또는 관계 활성화 판정이 아님.",
+  "regression": {
+    "legacy_all": 587,
+    "reproduced_all": 587,
+    "all_exact_match": true,
+    "legacy_eligible": 568,
+    "reproduced_eligible": 568,
+    "eligible_exact_match": true
+  },
+  "input": {
+    "expanded_rows": 3244,
+    "relation_terms": 1306,
+    "participating_mapping_pairs": 1613
+  },
+  "layers": {
+    "S": {
+      "evidence_rows": 590,
+      "terms": 486,
+      "mapping_pairs": 486,
+      "qid_relations": 247,
+      "directed_term_edges": 587,
+      "covered_contents": 4969,
+      "filter_reason_counts": {
+        "ORIGINAL_HUB_LIMIT": 140,
+        "HUB": 14,
+        "META": 5
+      }
+    },
+    "M": {
+      "evidence_rows": 2654,
+      "terms": 1197,
+      "mapping_pairs": 1504,
+      "qid_relations": 696,
+      "directed_term_edges": 2512,
+      "covered_contents": 13689,
+      "filter_reason_counts": {
+        "MULTI_QID": 2654,
+        "ORIGINAL_HUB_LIMIT": 900,
+        "HUB": 297,
+        "META": 109,
+        "SELF_TERM": 210,
+        "PAIR_LIMIT": 14
+      }
+    }
+  },
+  "overlap": {
+    "terms_in_both_s_and_m": 377,
+    "all_distinct_relation_terms": 1306,
+    "all_relation_covered_contents": 14122
+  },
+  "competition": {
+    "scope_mapping_pairs_including_competitors": 3420,
+    "participating_mapping_pairs": 1613,
+    "competing_only_pairs": 1807
+  },
+  "high_df": {
+    "threshold": 100,
+    "candidate_terms": 84,
+    "diagnosis_counts": {
+      "NO_MATCHED_RELATION": 27,
+      "HAS_M_RELATION": 53,
+      "ALL_H_FLAGGED": 57,
+      "ORIGINAL_SKIP_PRESENT": 57,
+      "LEGACY_HUB": 56,
+      "HAS_S_RELATION": 9
+    },
+    "note": "사유는 중복 집계됨"
+  },
+  "policy": {
+    "max_contents_per_term": 100,
+    "max_pairs_per_edge": 20000,
+    "original_skip_separate": true,
+    "mapping_gate_applied": false
+  },
+  "safety": {
+    "database_writes": false,
+    "wikidata_calls": 0,
+    "llm_calls": 0,
+    "automatic_approval": false
+  }
+}

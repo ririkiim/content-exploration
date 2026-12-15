@@ -1,0 +1,33 @@
+{
+  "scope": {
+    "total_mapping_candidates": 3420,
+    "participating": 1613,
+    "competing_only": 1807,
+    "synthetic_control_rows_excluded": 0,
+    "unmatched_existing_decisions": 0
+  },
+  "integration_status_counts": {
+    "NOT_EVALUATED": 3415,
+    "NEEDS_RERUN": 5
+  },
+  "reused_decision_counts": {},
+  "next_action_counts": {
+    "LLM_BATCH_PRIORITY": 100,
+    "LLM_CANDIDATE": 3320
+  },
+  "cost_estimate": {
+    "candidate_count": 3420,
+    "tokens_per_candidate": 6000,
+    "estimated_total_tokens": 20520000,
+    "priority_batch_count": 100,
+    "estimated_priority_batch_tokens": 600000,
+    "note": "토큰 추정치이며 실제 API 비용이 아님. 모델별 입력/출력 단가 별도 적용 필요."
+  },
+  "safety": {
+    "database_writes": false,
+    "network_calls": 0,
+    "llm_calls": 0,
+    "relationship_approval": false,
+    "service_activation": false
+  }
+}

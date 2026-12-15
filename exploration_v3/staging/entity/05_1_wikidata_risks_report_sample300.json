@@ -1,0 +1,31 @@
+{
+  "rule_version": "risk_v1",
+  "source_sha256": "820ef9008cef7483958c0b08393e1c21e573589ac032638f187123b0fc66e8f9",
+  "cache_sha256": "a48e986c7252691199c9570410c1927ba3c1efad54832076e19310b421618a00",
+  "candidate_pairs": 964,
+  "processed_pairs": 964,
+  "unique_terms_with_candidates": 198,
+  "terms_with_exact_match": 172,
+  "status_counts": {
+    "NO_EXACT_MATCH": 441,
+    "EXACT_MATCH": 515,
+    "EXCLUDED_TYPE": 8
+  },
+  "type_counts": {
+    "UNKNOWN": 746,
+    "WORK": 127,
+    "NAME": 27,
+    "PLACE": 9,
+    "PERSON": 47,
+    "WIKIMEDIA_ADMIN": 8
+  },
+  "flag_counts": {
+    "SHORT": 774,
+    "ALL_EXACT_NAME_OR_WORK": 18,
+    "NORM_ONLY": 214,
+    "COMPETING": 443,
+    "MISSING_P31": 116,
+    "ALIAS_ONLY": 107
+  },
+  "missing_qids": []
+}

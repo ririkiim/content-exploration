@@ -1,0 +1,257 @@
+{
+    "era": {
+        "usage_policy": [
+            {
+                "total": 2572,
+                "noise_risk": 1574,
+                "rag_allowed": 998,
+                "content_type": "book",
+                "graph_allowed": 998,
+                "setting_allowed": 0
+            },
+            {
+                "total": 3137,
+                "noise_risk": 0,
+                "rag_allowed": 3036,
+                "content_type": "movie",
+                "graph_allowed": 3036,
+                "setting_allowed": 214
+            },
+            {
+                "total": 296,
+                "noise_risk": 0,
+                "rag_allowed": 170,
+                "content_type": "tv",
+                "graph_allowed": 170,
+                "setting_allowed": 0
+            }
+        ],
+        "dictionary_versions": [
+            {
+                "eras": 186,
+                "build_id": "20261127T095456Z_b8187880",
+                "policy_version": "era-dictionary-v1.2"
+            }
+        ]
+    },
+    "llm": {
+        "active_releases": [
+            {
+                "topics": 9870,
+                "contents": 2057,
+                "content_type": "movie",
+                "release_version": "semantic-expansion-v3.2.1"
+            },
+            {
+                "topics": 32,
+                "contents": 9,
+                "content_type": "tv",
+                "release_version": "semantic-expansion-v3.2.1"
+            }
+        ],
+        "extraction_jobs": {
+            "FAILED": 4,
+            "PENDING": 1960,
+            "SUCCESS": 2066
+        }
+    },
+    "rag": {
+        "coverage": [
+            {
+                "topics": 0,
+                "documents": 42717,
+                "with_topics": 0,
+                "content_type": "book",
+                "with_concepts": 19242,
+                "with_overview": 41419,
+                "document_version": "rag-document-v1.0"
+            },
+            {
+                "topics": 9870,
+                "documents": 39715,
+                "with_topics": 2057,
+                "content_type": "movie",
+                "with_concepts": 18318,
+                "with_overview": 38569,
+                "document_version": "rag-document-v1.0"
+            },
+            {
+                "topics": 32,
+                "documents": 2963,
+                "with_topics": 9,
+                "content_type": "tv",
+                "with_concepts": 2033,
+                "with_overview": 2231,
+                "document_version": "rag-document-v1.0"
+            }
+        ],
+        "storage_type": "MATERIALIZED VIEW",
+        "total_size_bytes": 238682112
+    },
+    "nodes": {
+        "era": 186,
+        "topic": 9902,
+        "entity": 54985,
+        "concept": 24773,
+        "content": 85395,
+        "author_candidate": 19551
+    },
+    "schema": [
+        {
+            "name": "author",
+            "type": "VIEW"
+        },
+        {
+            "name": "book_concept_setting",
+            "type": "VIEW"
+        },
+        {
+            "name": "book_edition",
+            "type": "VIEW"
+        },
+        {
+            "name": "concept",
+            "type": "VIEW"
+        },
+        {
+            "name": "concept_relation",
+            "type": "VIEW"
+        },
+        {
+            "name": "content",
+            "type": "VIEW"
+        },
+        {
+            "name": "content_author",
+            "type": "VIEW"
+        },
+        {
+            "name": "content_concept",
+            "type": "VIEW"
+        },
+        {
+            "name": "content_entity",
+            "type": "VIEW"
+        },
+        {
+            "name": "content_era",
+            "type": "VIEW"
+        },
+        {
+            "name": "content_source_map",
+            "type": "VIEW"
+        },
+        {
+            "name": "content_topic",
+            "type": "VIEW"
+        },
+        {
+            "name": "entity",
+            "type": "VIEW"
+        },
+        {
+            "name": "entity_map",
+            "type": "VIEW"
+        },
+        {
+            "name": "entity_relation",
+            "type": "VIEW"
+        },
+        {
+            "name": "era",
+            "type": "VIEW"
+        },
+        {
+            "name": "era_alias",
+            "type": "VIEW"
+        },
+        {
+            "name": "era_llm_mapping",
+            "type": "VIEW"
+        },
+        {
+            "name": "era_relation",
+            "type": "VIEW"
+        },
+        {
+            "name": "era_source_difference",
+            "type": "VIEW"
+        },
+        {
+            "name": "rag_document",
+            "type": "MATERIALIZED VIEW"
+        },
+        {
+            "name": "topic",
+            "type": "VIEW"
+        },
+        {
+            "name": "topic_concept",
+            "type": "VIEW"
+        },
+        {
+            "name": "topic_relation",
+            "type": "VIEW"
+        }
+    ],
+    "contents": {
+        "tv": 2963,
+        "book": 42717,
+        "movie": 39715
+    },
+    "snapshot": {
+        "database": "content_exploration",
+        "observed_at": "2026-11-28T04:58:39.506606+00:00",
+        "snapshot_type": "INTERMEDIATE",
+        "serving_schema": "serving_v1",
+        "manifest_version": "1.0",
+        "validation_status": "PENDING_STEP_16"
+    },
+    "catalogue": {
+        "book_editions": 43047,
+        "source_mappings": 91078,
+        "book_concept_settings": 2575
+    },
+    "relations": {
+        "content_era": {
+            "total": 6005,
+            "traversal_eligible": 0
+        },
+        "era_relation": {
+            "total": 243,
+            "traversal_eligible": 0
+        },
+        "content_topic": {
+            "total": 9902,
+            "traversal_eligible": 9902
+        },
+        "topic_concept": {
+            "total": 4350,
+            "traversal_eligible": 0
+        },
+        "content_author": {
+            "total": 47309,
+            "traversal_eligible": 0
+        },
+        "content_entity": {
+            "total": 299693,
+            "traversal_eligible": 139
+        },
+        "topic_relation": {
+            "total": 24788,
+            "traversal_eligible": 0
+        },
+        "content_concept": {
+            "total": 313492,
+            "traversal_eligible": 298601
+        },
+        "entity_relation": {
+            "total": 142,
+            "traversal_eligible": 0
+        },
+        "concept_relation": {
+            "total": 44147,
+            "traversal_eligible": 42886
+        }
+    }
+}

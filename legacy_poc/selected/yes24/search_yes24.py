@@ -4,7 +4,7 @@ import argparse
 import json
 
 from paths import DATA_DIR
-from legacy_poc.yes24_client import yes24_get
+from build_catalogue.yes24_client import yes24_get
 
 
 OUTPUT_DIR = DATA_DIR / "search"

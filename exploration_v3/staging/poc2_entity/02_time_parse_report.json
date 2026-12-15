@@ -1,0 +1,27 @@
+{
+  "input_terms": 19442,
+  "parsed_periods": 74,
+  "review_candidates": 32,
+  "unclassified_terms": 19336,
+  "period_types": {
+    "decade": 27,
+    "century": 23,
+    "year": 19,
+    "named_period": 5
+  },
+  "parser_rules": {
+    "year_ko": 19,
+    "century_en": 18,
+    "decade_en": 16,
+    "decade_ko": 11,
+    "century_ko": 5,
+    "named_whitelist": 5
+  },
+  "review_reasons": {
+    "named_period_needs_review": 15,
+    "ambiguous_century_expression": 8,
+    "composite_time_expression": 4,
+    "partial_century": 3,
+    "partial_decade": 2
+  }
+}

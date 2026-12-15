@@ -1,0 +1,76 @@
+{
+  "interpretation": "23번 보완 분석. QID 매핑과 관계는 검증 전 상태이며 어떤 간선도 활성화하지 않음.",
+  "self_term": {
+    "evidence_rows": 210,
+    "candidate_clusters": 177,
+    "distinct_qid_pairs": 177
+  },
+  "mapping_review": {
+    "participating_mapping_pairs": 1613,
+    "s_only": 109,
+    "m_only": 1127,
+    "both_s_and_m": 377,
+    "note": "우선순위 점수는 검증 확률이 아님. 경쟁 후보 전용 매핑은 38번 파일에 보존."
+  },
+  "hub_policy": {
+    "scenarios": [
+      {
+        "scenario": "A_LEGACY",
+        "qid_hub_applied": 0,
+        "keyword_hub_applied": 1,
+        "distinct_term_edges": 568,
+        "distinct_terms": 473,
+        "unique_content_pairs": 59642,
+        "a0_existing_pairs": 7309,
+        "a0_new_pairs": 52333
+      },
+      {
+        "scenario": "B_LEGACY_PLUS_QID_HUB",
+        "qid_hub_applied": 1,
+        "keyword_hub_applied": 1,
+        "distinct_term_edges": 442,
+        "distinct_terms": 378,
+        "unique_content_pairs": 43527,
+        "a0_existing_pairs": 5075,
+        "a0_new_pairs": 38452
+      },
+      {
+        "scenario": "C_QID_HUB_ONLY",
+        "qid_hub_applied": 1,
+        "keyword_hub_applied": 0,
+        "distinct_term_edges": 442,
+        "distinct_terms": 378,
+        "unique_content_pairs": 43527,
+        "a0_existing_pairs": 5075,
+        "a0_new_pairs": 38452
+      },
+      {
+        "scenario": "D_NO_HUB_LIMITS",
+        "qid_hub_applied": 0,
+        "keyword_hub_applied": 0,
+        "distinct_term_edges": 582,
+        "distinct_terms": 485,
+        "unique_content_pairs": 88630,
+        "a0_existing_pairs": 17259,
+        "a0_new_pairs": 71371
+      }
+    ],
+    "a_minus_b_new_pairs": 13881,
+    "d_minus_c_new_pairs": 32919,
+    "d_minus_a_new_pairs": 19038,
+    "note": "차이는 중복 제거된 고유 신규 작품 쌍의 시나리오별 증분. 개별 간선 기여도의 합이 아님."
+  },
+  "policy": {
+    "max_contents_per_term": 100,
+    "max_pairs_per_edge": 20000,
+    "original_skip_separate": true,
+    "mapping_gate_applied": false,
+    "m_layer_content_pairs_computed": false
+  },
+  "safety": {
+    "database_writes": false,
+    "network_calls": 0,
+    "llm_calls": 0,
+    "automatic_approval": false
+  }
+}

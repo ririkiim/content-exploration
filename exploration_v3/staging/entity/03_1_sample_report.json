@@ -1,0 +1,29 @@
+{
+  "input_terms": 19442,
+  "eligible_terms": 19328,
+  "excluded_terms": 114,
+  "sample_size": 300,
+  "seed": 42,
+  "frequency_stratified": true,
+  "sample_language_counts": {
+    "ENGLISH": 90,
+    "KOREAN": 180,
+    "MIXED_OTHER": 30
+  },
+  "sample_frequency_counts": {
+    "LOW": 100,
+    "HIGH": 100,
+    "MID": 100
+  },
+  "exclusion_reasons": {
+    "NO_LETTERS": 17,
+    "QUANTITY_OR_TIME": 23,
+    "QUANTITY": 11,
+    "TEMPORAL": 63
+  },
+  "shortages": {
+    "KOREAN": 0,
+    "ENGLISH": 0,
+    "MIXED_OTHER": 0
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "relations": 183407,
+  "unique_relation_ids": 183407,
+  "candidate_relations": 183407,
+  "accepted_relations": 0,
+  "evidence_rows": 185502,
+  "evidence_types": {
+    "JINA": 136970,
+    "CROSS_SOURCE": 47766,
+    "WIKIDATA_P279": 10,
+    "WIKIDATA_POC": 756
+  },
+  "evidence_statuses": {
+    "CANDIDATE": 184746,
+    "REVIEW_REQUIRED": 490,
+    "EXCLUDED": 266
+  },
+  "poc": {
+    "linked_source_rows": 346,
+    "linked_evidence_rows": 756,
+    "unlinked_source_rows": 405
+  },
+  "qid_rows": 515,
+  "qid_stats": {
+    "matched_source_rows": 515
+  },
+  "qid_with_previous_decisions": 10,
+  "relation_type_unset": 183407,
+  "llm_calls": 0,
+  "original_files_modified": false
+}

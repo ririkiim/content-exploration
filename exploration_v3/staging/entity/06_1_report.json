@@ -1,0 +1,49 @@
+{
+  "pipeline_step": "06_1",
+  "version": "06_1_v2",
+  "input_file": "/Users/rim/Desktop/workspace/content-exploration/exploration_v3/staging/entity/05_1_wikidata_risks_v3_1_sample300.csv",
+  "input_sha256": "98e65f5f207c1b9752c89d696c32ef7c08bdb4f453b1f23303ad70782150fb86",
+  "config_sha256": "b1d884ba22222390e18b2ec66772b50ad50b39254e18c6bfead54232451e0001",
+  "config": {
+    "version": "06_1_v2",
+    "target_status": "EXACT_MATCH",
+    "uncertain_type_statuses": [
+      "UNMAPPED_P31",
+      "HAS_P279_UNCLASSIFIED",
+      "MISSING_P31_AND_P279",
+      "UNMAPPED_CLASS"
+    ]
+  },
+  "input_rows": 964,
+  "exact_match_candidates": 515,
+  "terms_with_exact_match": 172,
+  "terms_with_multiple_qids": 100,
+  "duplicate_term_qid_rows": 0,
+  "candidates_needing_context": 490,
+  "candidate_route_counts": {
+    "DEFERRED": 184,
+    "DOCUMENT": 8,
+    "ENTITY": 42,
+    "NAME": 36,
+    "TOPIC": 88,
+    "WORK": 157
+  },
+  "type_status_counts": {
+    "CLASS_LIKE_INFERRED": 53,
+    "MAPPED": 278,
+    "NO_P31": 6,
+    "UNMAPPED_P31": 178
+  },
+  "type_source_counts": {
+    "NONE": 6,
+    "P279_FALLBACK": 53,
+    "P31": 456
+  },
+  "review_reason_counts": {
+    "ALIAS_MATCH": 107,
+    "DEFERRED_ROUTE": 184,
+    "MULTIPLE_QIDS": 443,
+    "TYPE_UNCERTAIN": 178
+  },
+  "note": "EXACT_MATCH means surface-form match, not semantic equivalence. No candidate was automatically approved."
+}

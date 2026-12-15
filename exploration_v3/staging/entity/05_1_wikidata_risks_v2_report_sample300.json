@@ -1,0 +1,188 @@
+{
+  "rule_version": "risk_v2",
+  "source_sha256": "820ef9008cef7483958c0b08393e1c21e573589ac032638f187123b0fc66e8f9",
+  "cache_sha256": "a48e986c7252691199c9570410c1927ba3c1efad54832076e19310b421618a00",
+  "config_sha256": "f47186d1690f3e2e6dfc2cbb4f998d7346429fe0caa0bd511b13eea250451a1d",
+  "candidate_pairs": 964,
+  "processed_pairs": 964,
+  "unique_terms_with_candidates": 198,
+  "terms_with_exact_match": 172,
+  "status_counts": {
+    "NO_EXACT_MATCH": 441,
+    "EXACT_MATCH": 515,
+    "EXCLUDED_TYPE": 8
+  },
+  "type_status_counts": {
+    "MAPPED": 410,
+    "UNMAPPED_CLASS": 430,
+    "MISSING_P31": 116,
+    "EXCLUDED_TYPE": 8
+  },
+  "candidate_group_counts": {
+    "DOCUMENT": 35,
+    "CREATIVE_WORK": 230,
+    "UNKNOWN": 546,
+    "NAME": 39,
+    "GENERAL_CONCEPT": 41,
+    "TAXON": 18,
+    "PERSON": 47,
+    "WIKIMEDIA_ADMIN": 8
+  },
+  "match_source_counts": {
+    "NONE": 447,
+    "LABEL": 410,
+    "ALIAS": 107
+  },
+  "match_method_counts": {
+    "NONE": 447,
+    "CASEFOLD": 216,
+    "RAW": 300,
+    "SPACE": 1
+  },
+  "match_language_counts": {
+    "en": 311,
+    "ko": 235
+  },
+  "flag_counts": {
+    "COMPETING_ALL": 443,
+    "UNMAPPED_CLASS": 430,
+    "MISSING_P31": 116,
+    "ALIAS_ONLY": 107,
+    "SHORT": 354,
+    "NUMERIC_OR_SYMBOL": 21,
+    "COMPETING_AFTER_FILTER": 4
+  },
+  "exact_distribution_before_filter": {
+    "zero": 26,
+    "one": 72,
+    "multiple": 100
+  },
+  "exact_distribution_after_filter": {
+    "zero": 179,
+    "one": 17,
+    "multiple": 2
+  },
+  "top_unmapped_p31": [
+    {
+      "qid": "Q12737077",
+      "count": 9
+    },
+    {
+      "qid": "Q16334295",
+      "count": 7
+    },
+    {
+      "qid": "Q188451",
+      "count": 7
+    },
+    {
+      "qid": "Q11862829",
+      "count": 6
+    },
+    {
+      "qid": "Q201658",
+      "count": 6
+    },
+    {
+      "qid": "Q5633421",
+      "count": 6
+    },
+    {
+      "qid": "Q968159",
+      "count": 5
+    },
+    {
+      "qid": "Q171318",
+      "count": 5
+    },
+    {
+      "qid": "Q2135465",
+      "count": 5
+    },
+    {
+      "qid": "Q55983715",
+      "count": 5
+    },
+    {
+      "qid": "Q11514315",
+      "count": 5
+    },
+    {
+      "qid": "Q41298",
+      "count": 5
+    },
+    {
+      "qid": "Q26211545",
+      "count": 5
+    },
+    {
+      "qid": "Q202866",
+      "count": 5
+    },
+    {
+      "qid": "Q19723451",
+      "count": 5
+    },
+    {
+      "qid": "Q151885",
+      "count": 4
+    },
+    {
+      "qid": "Q11060274",
+      "count": 4
+    },
+    {
+      "qid": "Q130583773",
+      "count": 4
+    },
+    {
+      "qid": "Q1931388",
+      "count": 4
+    },
+    {
+      "qid": "Q1114461",
+      "count": 4
+    },
+    {
+      "qid": "Q15632617",
+      "count": 4
+    },
+    {
+      "qid": "Q112826905",
+      "count": 4
+    },
+    {
+      "qid": "Q55850593",
+      "count": 4
+    },
+    {
+      "qid": "Q1307214",
+      "count": 4
+    },
+    {
+      "qid": "Q109483571",
+      "count": 4
+    },
+    {
+      "qid": "Q109483621",
+      "count": 4
+    },
+    {
+      "qid": "Q109483637",
+      "count": 4
+    },
+    {
+      "qid": "Q29654788",
+      "count": 4
+    },
+    {
+      "qid": "Q55809450",
+      "count": 4
+    },
+    {
+      "qid": "Q928830",
+      "count": 4
+    }
+  ],
+  "missing_qids": []
+}

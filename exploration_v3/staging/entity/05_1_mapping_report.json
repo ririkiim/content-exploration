@@ -1,0 +1,48 @@
+{
+  "total_terms": 75,
+  "total_candidate_pairs": 359,
+  "candidate_group_counts": {
+    "UNIQUE_EXACT": 50,
+    "COMPETING_EXACT": 18,
+    "NO_EXACT": 7
+  },
+  "surface_match_counts": {
+    "EXACT_LABEL": 84,
+    "NO_EXACT_MATCH": 230,
+    "MISSING_LABEL": 3,
+    "EXACT_ALIAS": 14,
+    "EXCLUDED": 28
+  },
+  "original_status_counts": {
+    "STRONG": 98,
+    "REVIEW": 233,
+    "REJECT": 28
+  },
+  "entity_type_counts": {
+    "UNKNOWN": 254,
+    "WORK": 19,
+    "EVENT": 2,
+    "TIME": 84
+  },
+  "context_check_priority_counts": {
+    "MEDIUM": 50,
+    "LOW": 233,
+    "HIGH": 48,
+    "EXCLUDED": 28
+  },
+  "risk_flag_counts": {
+    "UNKNOWN_TYPE": 226,
+    "MISSING_LABEL": 3,
+    "SYMBOL_ONLY": 9,
+    "COMPETING_EXACT": 103,
+    "ALIAS_ONLY": 14,
+    "CONTAINS_DIGIT": 318
+  },
+  "notes": [
+    "표기 일치는 의미 일치를 보장하지 않는다.",
+    "UNIQUE_EXACT는 승인된 매핑이 아니다.",
+    "위험 플래그는 휴리스틱이다.",
+    "P31 직접 유형만 사용했다.",
+    "문맥 검증은 수행하지 않았다."
+  ]
+}

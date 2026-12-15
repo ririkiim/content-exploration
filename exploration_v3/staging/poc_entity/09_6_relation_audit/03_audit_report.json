@@ -1,0 +1,26 @@
+{
+  "qid_relations": 751,
+  "term_pairs": 587,
+  "qid_relation_status": {
+    "REVIEW_REQUIRED": 601,
+    "EXCLUDED": 150
+  },
+  "qid_direction": {
+    "NARROWER": 625,
+    "PART_OF": 126
+  },
+  "source_mapping_signal": {
+    "LABEL_MATCH": 573,
+    "NEEDS_MAPPING_CHECK": 178
+  },
+  "target_mapping_signal": {
+    "NEEDS_MAPPING_CHECK": 131,
+    "LABEL_MATCH": 620
+  },
+  "term_pair_status": {
+    "REVIEW_REQUIRED": 587
+  },
+  "auto_approved": 0,
+  "database_modified": false,
+  "note": "Label matching is only a mapping signal, not semantic validation."
+}

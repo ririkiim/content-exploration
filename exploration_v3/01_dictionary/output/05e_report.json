@@ -1,0 +1,32 @@
+{
+  "total_terms": 19442,
+  "queue_status_counts": {
+    "NOT_FLAGGED": 19180,
+    "REVIEW_CANDIDATE": 248,
+    "POLICY_KEEP": 12,
+    "POLICY_SPLIT": 2
+  },
+  "review_priority_counts": {
+    "P1": 3,
+    "P2": 245
+  },
+  "risk_flag_counts": {
+    "MULTIPLE_QID_CANDIDATES": 100,
+    "ONE_HANGUL_CHAR": 161,
+    "DEFERRED_TERM": 161
+  },
+  "review_candidate_count": 248,
+  "qid_source": {
+    "path": "/Users/rim/Desktop/workspace/content-exploration/exploration_v3/02_entity/outputs/wikidata_06/06_1_candidates.csv",
+    "term_column": "term",
+    "qid_column": "qid",
+    "input_rows": 515,
+    "invalid_or_empty_rows": 0,
+    "note": "QID 다중성은 의미 분리 확정 근거가 아님"
+  },
+  "qid_coverage": "INPUT_PROVIDED_NOT_SEMANTICALLY_VALIDATED",
+  "llm_calls": 0,
+  "new_concepts": 0,
+  "automatically_approved_splits": 0,
+  "original_files_modified": false
+}

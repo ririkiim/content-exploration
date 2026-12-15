@@ -1,0 +1,48 @@
+{
+  "pipeline_step": "07_2c",
+  "version": "07_2c_v1",
+  "created_at": "2026-11-21T11:43:25.436126+09:00",
+  "source": {
+    "version": "07_2b_v2_4",
+    "prompt_version": "sense_relation_v3",
+    "model": "gpt-5.6",
+    "input_sha256": "25716cdb347c02fbeba2c63d57a38eac1d5beb87a37a649116dbf2ab62af2726",
+    "run_type": "PRODUCTION"
+  },
+  "terms_completed": 40,
+  "sampled_content_contexts": 305,
+  "status_counts": {
+    "RESOLVED": 248,
+    "AMBIGUOUS": 11,
+    "INSUFFICIENT": 46
+  },
+  "relation_verdict_counts": {
+    "DIRECT": 178,
+    "RELATED_ONLY": 63
+  },
+  "relation_candidate_rollup_rows": 51,
+  "missing_sense_rows": 36,
+  "missing_senses_without_resolved_example": 2,
+  "evidence_field_counts": {
+    "overview": 210,
+    "none": 44,
+    "other_keywords": 40,
+    "title": 11
+  },
+  "review_rows": 109,
+  "table_rows": {
+    "content_senses": 309,
+    "candidate_relations": 241,
+    "missing_senses": 36,
+    "review_queue": 109,
+    "candidate_rollup": 51,
+    "sense_catalog": 66
+  },
+  "notes": [
+    "Counts describe sampled (term, content_id) contexts, not total database coverage or new cross-content links.",
+    "RELATED_ONLY candidate relationships are preserved without automatic mapping.",
+    "PRODUCTION-only input; evaluation controls excluded by rejecting non-production input.",
+    "No inference is made for unsampled works.",
+    "All outputs are review/staging files; no database writes."
+  ]
+}
