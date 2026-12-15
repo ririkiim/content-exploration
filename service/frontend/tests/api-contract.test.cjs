@@ -1,0 +1,28 @@
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const root = process.argv[2];
+const {requestRefs} = require(path.resolve(root,'types/relation.js'));
+const {explainPath} = require(path.resolve(root,'api/explanation.js'));
+const {getRelation} = require(path.resolve(root,'api/relations.js'));
+const {searchContents} = require(path.resolve(root,'api/contents.js'));
+const {request, ApiError} = require(path.resolve(root,'api/client.js'));
+const fixture = {current_key:'content:1',candidates:[{node:{key:'entity:2'},relations:[{edge_refs:[{table:'public.content_entity',id:301716,original_entity_id:2},{table:'public.content_entity',id:300314}]}]}]};
+const candidate = fixture.candidates[0];
+const refs = candidate.relations[0].edge_refs;
+(async()=>{
+ let calls=[];
+ global.fetch=async(url,options)=>{calls.push({url,options});return new Response('{}',{status:200});};
+ assert.deepEqual(requestRefs(refs),[{table:'public.content_entity',id:300314},{table:'public.content_entity',id:301716}]);
+ assert.throws(()=>requestRefs([{table:'public.content_entity',id:Number.MAX_SAFE_INTEGER+1}]));
+ assert.deepEqual(requestRefs([{table:'graph_store_v1.edge',id:'edge:abc'}]),[{table:'graph_store_v1.edge',id:'edge:abc'}]);
+ await getRelation({from_key:fixture.current_key,to_key:candidate.node.key,edge_refs:refs});
+ assert.deepEqual(JSON.parse(calls.at(-1).options.body).edge_refs,requestRefs(refs));
+ await explainPath({root_key:fixture.current_key,paths:[{path_id:'test',nodes:[fixture.current_key,candidate.node.key],hops:[{edge_refs:refs}]}]});
+ assert.deepEqual(JSON.parse(calls.at(-1).options.body).paths[0].hops[0].edge_refs,requestRefs(refs));
+ assert.throws(()=>explainPath({root_key:'content:1',paths:[{path_id:'bad',nodes:['content:1','content:1'],hops:[{edge_refs:refs}]}]}));
+ await searchContents('채식주의자 &',{limit:3,offset:0});
+ assert.equal(new URL(calls.at(-1).url,'http://localhost').searchParams.get('q'),'채식주의자 &');
+ global.fetch=async()=>new Response(JSON.stringify({detail:{code:'generation_disabled'}}),{status:503});
+ await assert.rejects(request('/api/test'),e=>e instanceof ApiError && e.status===503 && e.detail.code==='generation_disabled');
+ console.log('PASS: 7 API contract checks');
+})().catch(e=>{console.error(e);process.exitCode=1;});

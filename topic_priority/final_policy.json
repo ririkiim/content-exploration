@@ -1,0 +1,19 @@
+{
+ "decided_at": "2026-12-13T15:10+09:00",
+ "decided_by": "Rim (결정 카드)",
+ "topic_priority": {
+  "policy": "mt-salience-v1:central-or-core",
+  "rule": "salience=='central' or is_core -> primary else secondary; LLM 없는 토픽은 export 제외(provider 임시 규칙)"
+ },
+ "b04_demotion": {
+  "policy": "gt50_keep2_core",
+  "rule": "PRIMARY & CE<0 & 공유 근거 모두 df>50 -> EXPANSION; 독립 근거>=2 보호; 양쪽 central 보호"
+ },
+ "topic_cluster": {
+  "cluster_version_prefix": "tc-name-k10-t88",
+  "embedding": "name",
+  "k": 10,
+  "tau": 0.88,
+  "max_size": 50
+ }
+}

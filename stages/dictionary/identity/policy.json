@@ -1,0 +1,24 @@
+{
+  "policy_version": "identity-incremental-v1",
+  "auto_candidate_jina_min": 0.96,
+  "llm_jina_min": 0.90,
+  "qid_supported_jina_min": 0.85,
+  "sparse_max_df": 1,
+  "connectivity_review_min_df": 5,
+  "llm_batch_size": 50,
+  "require_mutual": true,
+  "require_direct": true,
+  "hold_group_conflicts": true,
+  "reuse_validation_cache": true,
+  "ambiguous_labels": [
+    "host", "호스트",
+    "sex", "섹스",
+    "mask", "마스크",
+    "installation", "설치",
+    "adaptation", "적응",
+    "event", "이벤트",
+    "company", "회사",
+    "mission", "미션",
+    "signal", "신호"
+  ]
+}
