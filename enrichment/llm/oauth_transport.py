@@ -1,4 +1,4 @@
-# Call GPT through the local ChatGPT OAuth bridge (Electron devkit); used by book v2, salience and identity review.
+# Call GPT through the local ChatGPT OAuth bridge (Electron devkit, Mac or Windows; OAUTH_DEVKIT_DIR overrides).
 
 import json
 import os
@@ -8,12 +8,18 @@ import time
 from pathlib import Path
 
 
-DEVKIT = (
-    Path.home()
-    / "Desktop/workspace/sign-in-with-chatgpt-devkit"
-)
+DEVKIT = Path(os.environ.get("OAUTH_DEVKIT_DIR") or (
+    Path(os.environ["LOCALAPPDATA"]) / "ce/sign-in-with-chatgpt-devkit"
+    if os.name == "nt" else Path.home() / "Desktop/workspace/sign-in-with-chatgpt-devkit"
+)).resolve()
 
-ELECTRON = DEVKIT / "node_modules/.bin/electron"
+# Launch the actual executable, not a Windows batch wrapper.
+ELECTRON = (DEVKIT / "node_modules/electron/dist/electron.exe"
+            if os.name == "nt" else DEVKIT / "node_modules/.bin/electron")
+if os.name == "nt" and not ELECTRON.is_file():
+    # Electron's package entry point resolves its installed binary path.
+    ELECTRON = DEVKIT / "node_modules/electron/cli.js"
+
 BRIDGE = DEVKIT / "content-exploration-book.cjs"
 
 
@@ -66,11 +72,14 @@ def call_oauth(request_path, output_dir, timeout=300):
 
     try:
         process = subprocess.run(
-            [str(ELECTRON), str(BRIDGE)],
+            (["node", str(ELECTRON), str(BRIDGE)] if ELECTRON.suffix == ".js"
+             else [str(ELECTRON), str(BRIDGE)]),
             cwd=DEVKIT,
             env=env,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout,
             check=False,
         )

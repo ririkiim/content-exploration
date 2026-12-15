@@ -8,7 +8,7 @@ Evidence-grounded cross-media exploration across movies, TV series, and books.
 | `service/` | FastAPI backend, structured and contextual providers, personalization, RAG, React frontend |
 | `pipeline/` | Incremental enrichment pipeline (`pipeline.runner`), deployment packaging and apply (`pipeline.deployment`), serving add-on |
 | `stages/` | Stage code the pipeline calls: topic embedding, B03/B04 topic relations, era, ranking, dictionary identity and display labels |
-| `enrichment/` | Book topic v2 extraction and publish, topic v3 prompts and inputs, wiki/Wikidata context, GPT OAuth client |
+| `enrichment/` | Topic extraction queue and workers, book topic v2 extraction and publish, topic v3 prompts and inputs, wiki/Wikidata context, GPT OAuth client |
 | `topic_priority/` | Topic features, movie/TV salience pass, topic priority export, book increment corpus |
 | `ops/` | Backend/frontend deploy scripts, book v2 batch queue, production pipeline_config SQL |
 | `infra/airflow/dags/` | prepare, deploy and nightly DAGs |
