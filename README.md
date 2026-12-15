@@ -27,7 +27,17 @@
 | `infra/airflow/dags/` | 준비(prepare), 배포(deploy), 야간 증분(nightly) DAG |
 | `docs/` | 배포용 SQL과 문서 |
 
-모든 파일 첫 줄에 어떤 코드인지 영어 주석으로 적어 두었습니다. 예전 경로와 새 경로의 대응은 [MIGRATION.md](MIGRATION.md)를 참고하세요.
+모든 파일 첫 줄에 어떤 코드인지 영어 주석으로 적어 두었습니다.
+
+## 문서
+
+| 문서 | 내용 |
+|---|---|
+| [서비스 구조](docs/service.md) | API, 탐색 정책, 개인화, 경로 설명, AI 추천, 프론트엔드 |
+| [토픽 추출 워커](docs/extraction-worker.md) | 공용 DB에서 전처리와 토픽 추출 돌리기 |
+| [GCP 공용 DB](docs/gcp-postgresql.md) | SSH 터널, pgAdmin, 권한 |
+| [평면 서빙 모드](docs/serving-flat-mode.md) | 1GB 운영 DB용 배포 방식과 전환 기록 |
+| [예전 경로 대응표](docs/migration.md) | 예전 폴더에서 옮겨 온 위치 |
 
 ## 데이터 흐름
 
@@ -43,8 +53,9 @@
 모든 명령은 저장소 루트에서 실행합니다. Python 3.14와 [uv](https://docs.astral.sh/uv/)를 사용합니다.
 
 ```bash
-uv sync
-cp .env.example .env   # 값 채우기
+uv sync                 # 로컬 임베딩 계산이 필요하면 uv sync --group ml
+cp .env.example .env    # 값 채우기
+docker compose up -d    # 로컬 PostgreSQL(5433), pgAdmin
 ```
 
 백엔드와 프론트엔드:

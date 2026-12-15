@@ -27,7 +27,17 @@ Start from one work and follow structured relations (people, directors, authors,
 | `infra/airflow/dags/` | prepare, deploy and nightly DAGs |
 | `docs/` | Deployment SQL and notes |
 
-Every file starts with a one or two line English comment saying what it does. See [MIGRATION.md](MIGRATION.md) for how old paths map to new ones.
+Every file starts with a one or two line English comment saying what it does.
+
+## Docs
+
+| Doc | What |
+|---|---|
+| [Service architecture](docs/service.en.md) | API, exploration policy, personalization, path explanation, AI recommendation, frontend |
+| [Topic extraction worker](docs/extraction-worker.en.md) | Running preparation and topic extraction against the shared DB |
+| [Shared DB on GCP](docs/gcp-postgresql.en.md) | SSH tunnel, pgAdmin, permissions |
+| [Flat serving mode](docs/serving-flat-mode.en.md) | Deployment mode for the 1 GB production DB, and the switch log |
+| [Old path map](docs/migration.en.md) | Where each old folder moved |
 
 ## Data flow
 
@@ -43,8 +53,9 @@ The nightly DAG runs steps 1 to 4 stage by stage; the two steps that write to pr
 Run everything from the repo root. Requires Python 3.14 and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-uv sync
-cp .env.example .env   # fill in the values
+uv sync                 # add --group ml for local embedding work
+cp .env.example .env    # fill in the values
+docker compose up -d    # local PostgreSQL (5433) and pgAdmin
 ```
 
 Backend and frontend:
